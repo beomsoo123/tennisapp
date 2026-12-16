@@ -1,0 +1,262 @@
+/**
+ * 데이터 모델 (명세 §5). 모든 컬렉션에 academyId를 둔다 (BR-1).
+ *
+ * MongoDB에 맞춘 변경점:
+ * - product_pauses, fixed_schedules → member_products 문서에 내장(pauses, fixedSchedule).
+ *   휴회 확인과 예약 횟수 증가를 한 문서의 원자적 업데이트로 처리하기 위해서다.
+ * - lesson_participants → lessons 문서에 내장(participants). 참여자 id는 서브문서 _id.
+ * - member_products.reservedCount: 예약 중 횟수를 카운터로 유지한다.
+ *   잔여 = totalCount − usedCount − reservedCount.
+ * - court_slots: 코트 겹침(BR-6)을 유니크 인덱스로 막기 위한 10분 단위 점유 기록.
+ */
+import mongoose, { Schema, type InferSchemaType, type Model, Types } from "mongoose";
+
+const { ObjectId } = Schema.Types;
+const ts = { timestamps: { createdAt: "createdAt", updatedAt: "updatedAt" } } as const;
+
+/** 개발 서버 핫 리로드 때 같은 이름의 모델을 다시 등록하면 에러가 나므로 먼저 지운다. */
+function model<S extends Schema>(name: string, schema: S) {
+  if (mongoose.models[name]) mongoose.deleteModel(name);
+  return mongoose.model(name, schema);
+}
+
+// academies
+const academySchema = new Schema({ name: { type: String, required: true } }, ts);
+
+// users
+const notificationSettingsSchema = new Schema(
+  {
+    enabled: { type: Boolean, default: true },
+    dayBeforeEvening: { type: Boolean, default: true },
+    beforeStart: { type: Boolean, default: true },
+    beforeStartMinutes: { type: Number, default: 60 },
+    changes: { type: Boolean, default: true },
+    dailySummary: { type: Boolean, default: true },
+    lowRemaining: { type: Boolean, default: true },
+  },
+  { _id: false },
+);
+
+const userSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true, index: true },
+    role: { type: String, enum: ["ACADEMY", "MEMBER"], required: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    passwordHash: { type: String, required: true },
+    failedLoginCount: { type: Number, default: 0 },
+    lockedUntil: { type: Date, default: null },
+    lastLoginAt: { type: Date, default: null },
+    resetTokenHash: { type: String, default: null, index: true },
+    resetTokenExpiresAt: { type: Date, default: null },
+    notificationSettings: { type: notificationSettingsSchema, default: () => ({}) },
+  },
+  ts,
+);
+
+// coaches
+const coachSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true, index: true },
+    name: { type: String, required: true, trim: true },
+    status: { type: String, enum: ["ACTIVE", "INACTIVE"], default: "ACTIVE" },
+  },
+  ts,
+);
+
+// members
+const memberSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true, index: true },
+    userId: { type: ObjectId, default: null },
+    name: { type: String, required: true, trim: true },
+    birthDate: { type: String, default: null },
+    phone: { type: String, default: "" },
+    isMinor: { type: Boolean, default: false },
+    guardianPhone: { type: String, default: null },
+    skillLevel: { type: String, default: "" },
+    goal: { type: String, default: "" },
+    memo: { type: String, default: "" },
+    idPhotoPath: { type: String, default: null },
+    consentAt: { type: Date, default: null },
+    status: { type: String, enum: ["ACTIVE", "DELETED"], default: "ACTIVE" },
+    deletedAt: { type: Date, default: null },
+  },
+  ts,
+);
+memberSchema.index({ academyId: 1, status: 1, name: 1 });
+
+// signup_codes
+const signupCodeSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true },
+    memberId: { type: ObjectId, required: true, unique: true },
+    code: { type: String, required: true, unique: true },
+    usedAt: { type: Date, default: null },
+    expiresAt: { type: Date, required: true },
+  },
+  ts,
+);
+
+// products
+const productSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true, index: true },
+    name: { type: String, required: true, trim: true },
+    type: { type: String, enum: ["COUPON", "FIXED_SCHEDULE"], required: true },
+    totalCount: { type: Number, required: true, min: 1 },
+    price: { type: Number, required: true, min: 0 },
+    periodDays: { type: Number, default: null },
+    validDays: { type: Number, default: null },
+    status: { type: String, enum: ["ACTIVE", "INACTIVE"], default: "ACTIVE" },
+  },
+  ts,
+);
+
+// member_products
+const pauseSchema = new Schema(
+  {
+    startDate: { type: String, required: true },
+    endDate: { type: String, required: true },
+    reason: { type: String, required: true },
+    createdAt: { type: Date, default: () => new Date() },
+  },
+  { _id: true },
+);
+
+const fixedScheduleSchema = new Schema(
+  {
+    weekday: { type: Number, required: true, min: 0, max: 6 },
+    startTime: { type: String, required: true },
+    startsOn: { type: String, required: true },
+    coachId: { type: ObjectId, required: true },
+  },
+  { _id: false },
+);
+
+/**
+ * 휴회(PAUSED)는 상태값이 아니라 pauses 기간으로 표현한다. 기간 밖에서는 자동으로 다시 쓸 수 있고,
+ * "지금 정지 중"인지는 오늘 날짜가 기간 안에 있는지로 계산한다 (services/memberProducts.isPausedOn).
+ */
+export const MEMBER_PRODUCT_STATUSES = [
+  "ACTIVE",
+  "TRANSFERRED",
+  "REFUNDED",
+  "EXHAUSTED",
+  "EXPIRED",
+] as const;
+
+const memberProductSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true },
+    memberId: { type: ObjectId, required: true },
+    productId: { type: ObjectId, required: true },
+    productName: { type: String, required: true },
+    type: { type: String, enum: ["COUPON", "FIXED_SCHEDULE"], required: true },
+    totalCount: { type: Number, required: true, min: 1 },
+    usedCount: { type: Number, default: 0, min: 0 },
+    reservedCount: { type: Number, default: 0, min: 0 },
+    status: { type: String, enum: MEMBER_PRODUCT_STATUSES, default: "ACTIVE" },
+    paidAt: { type: String, required: true },
+    paymentMethod: { type: String, default: "" },
+    pricePaid: { type: Number, default: 0 },
+    startsOn: { type: String, required: true },
+    endsOn: { type: String, default: null },
+    memo: { type: String, default: "" },
+    statusReason: { type: String, default: null },
+    statusChangedAt: { type: Date, default: null },
+    transferredToMemberId: { type: ObjectId, default: null },
+    transferredFromId: { type: ObjectId, default: null },
+    pauses: { type: [pauseSchema], default: [] },
+    fixedSchedule: { type: fixedScheduleSchema, default: null },
+  },
+  ts,
+);
+memberProductSchema.index({ academyId: 1, memberId: 1, paidAt: 1 });
+memberProductSchema.index({ academyId: 1, status: 1, endsOn: 1 });
+
+// count_adjustments
+const countAdjustmentSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true },
+    memberProductId: { type: ObjectId, required: true, index: true },
+    memberId: { type: ObjectId, required: true, index: true },
+    delta: { type: Number, required: true },
+    reason: { type: String, required: true },
+    createdBy: { type: ObjectId, required: true },
+  },
+  ts,
+);
+
+// lessons (+ participants)
+export const PARTICIPANT_STATUSES = ["RESERVED", "COMPLETED", "NO_SHOW", "CANCELED"] as const;
+
+const participantSchema = new Schema(
+  {
+    memberId: { type: ObjectId, required: true },
+    memberProductId: { type: ObjectId, required: true },
+    status: { type: String, enum: PARTICIPANT_STATUSES, default: "RESERVED" },
+    statusChangedAt: { type: Date, default: () => new Date() },
+    createdAt: { type: Date, default: () => new Date() },
+  },
+  { _id: true },
+);
+
+const lessonSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true },
+    coachId: { type: ObjectId, ref: "Coach", required: true },
+    startAt: { type: Date, required: true },
+    endAt: { type: Date, required: true },
+    memo: { type: String, default: "" },
+    status: { type: String, enum: ["ACTIVE", "CANCELED"], default: "ACTIVE" },
+    createdBy: { type: ObjectId, required: true },
+    participants: { type: [participantSchema], default: [] },
+  },
+  ts,
+);
+lessonSchema.index({ academyId: 1, startAt: 1 });
+lessonSchema.index({ "participants.memberProductId": 1, "participants.status": 1 });
+lessonSchema.index({ "participants.memberId": 1, startAt: -1 });
+
+// court_slots
+const courtSlotSchema = new Schema({
+  academyId: { type: ObjectId, required: true },
+  slotStart: { type: Date, required: true },
+  lessonId: { type: ObjectId, required: true, index: true },
+});
+courtSlotSchema.index({ academyId: 1, slotStart: 1 }, { unique: true });
+
+export type AcademyDoc = InferSchemaType<typeof academySchema> & { _id: Types.ObjectId };
+export type UserDoc = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId };
+export type CoachDoc = InferSchemaType<typeof coachSchema> & { _id: Types.ObjectId };
+export type MemberDoc = InferSchemaType<typeof memberSchema> & { _id: Types.ObjectId };
+export type ProductDoc = InferSchemaType<typeof productSchema> & { _id: Types.ObjectId };
+export type MemberProductDoc = InferSchemaType<typeof memberProductSchema> & {
+  _id: Types.ObjectId;
+};
+export type LessonDoc = InferSchemaType<typeof lessonSchema> & { _id: Types.ObjectId };
+export type NotificationSettings = InferSchemaType<typeof notificationSettingsSchema>;
+
+export const Academy = model("Academy", academySchema);
+export const User = model("User", userSchema);
+export const Coach = model("Coach", coachSchema);
+export const Member = model("Member", memberSchema);
+export const SignupCode = model("SignupCode", signupCodeSchema);
+export const Product = model("Product", productSchema);
+export const MemberProduct = model("MemberProduct", memberProductSchema);
+export const CountAdjustment = model("CountAdjustment", countAdjustmentSchema);
+export const Lesson = model("Lesson", lessonSchema);
+export const CourtSlot = model("CourtSlot", courtSlotSchema);
+
+export const allModels: Model<unknown>[] = [
+  Academy,
+  User,
+  Coach,
+  Member,
+  SignupCode,
+  Product,
+  MemberProduct,
+  CountAdjustment,
+  Lesson,
+  CourtSlot,
+] as unknown as Model<unknown>[];

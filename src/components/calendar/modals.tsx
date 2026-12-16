@@ -1,0 +1,268 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useSession } from "@/components/session";
+import { Badge, Button, cx, ErrorText, Field, Input, Modal, Select, Textarea } from "@/components/ui";
+import {
+  api, type CalLesson, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, WEEKDAYS, weekday,
+} from "@/lib/client";
+
+interface MemberRow { _id: string; name: string; phone: string; remaining: number; paused: boolean }
+interface Coach { _id: string; name: string; status: string }
+
+function useCoaches() {
+  const { me } = useSession();
+  const [coaches, setCoaches] = useState<{ _id: string; name: string }[]>(me.coaches ?? []);
+  useEffect(() => {
+    if (me.role !== "ACADEMY") return;
+    api<Coach[]>("/api/coaches").then((cs) => setCoaches(cs.filter((c) => c.status === "ACTIVE")));
+  }, [me.role]);
+  return coaches;
+}
+
+function MemberPicker({ selected, onChange, exclude = [] }: {
+  selected: MemberRow[]; onChange: (m: MemberRow[]) => void; exclude?: string[];
+}) {
+  const [q, setQ] = useState("");
+  const [rows, setRows] = useState<MemberRow[]>([]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      api<{ items: MemberRow[] }>(`/api/members?limit=20&q=${encodeURIComponent(q)}`).then((r) => setRows(r.items));
+    }, 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const chosen = new Set(selected.map((m) => m._id));
+  return (
+    <div>
+      {selected.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1">
+          {selected.map((m) => (
+            <button key={m._id} type="button" onClick={() => onChange(selected.filter((x) => x._id !== m._id))}
+              className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs text-emerald-900">{m.name} ✕</button>
+          ))}
+        </div>
+      )}
+      <Input placeholder="이름 또는 연락처 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-zinc-200">
+        {rows.filter((r) => !exclude.includes(r._id)).map((r) => (
+          <li key={r._id}>
+            <button type="button" disabled={chosen.has(r._id)}
+              onClick={() => onChange([...selected, r])}
+              className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-zinc-50 disabled:opacity-40">
+              <span>{r.name} <span className="text-xs text-zinc-500">{r.phone}</span></span>
+              <span className="flex gap-1">
+                {r.paused && <Badge tone="amber">정지</Badge>}
+                <Badge tone={r.remaining > 0 ? "green" : "rose"}>잔여 {r.remaining}</Badge>
+              </span>
+            </button>
+          </li>
+        ))}
+        {rows.length === 0 && <li className="px-3 py-2 text-sm text-zinc-500">회원이 없습니다.</li>}
+      </ul>
+    </div>
+  );
+}
+
+/** 열 때마다 key로 새로 마운트되므로 초기값은 props에서 바로 가져온다. */
+export function CreateLessonModal({ onClose, onSaved, initial }: {
+  onClose: () => void; onSaved: () => void; initial: { date: string; time: string };
+}) {
+  const { me, reload } = useSession();
+  const coaches = useCoaches();
+  const [date, setDate] = useState(initial.date);
+  const [time, setTime] = useState(initial.time);
+  const [picked, setPicked] = useState("");
+  const coachId = picked || coaches[0]?._id || "";
+  const setCoachId = setPicked;
+  const [members, setMembers] = useState<MemberRow[]>([]);
+  const [productId, setProductId] = useState("");
+  const [memo, setMemo] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const isMember = me.role === "MEMBER";
+  const coupons = (me.products ?? []).filter((p) => p.type === "COUPON" && p.status === "ACTIVE" && p.available > 0);
+
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const participants = isMember
+        ? [{ memberId: me.member!._id, ...(productId ? { memberProductId: productId } : {}) }]
+        : members.map((m) => ({ memberId: m._id }));
+      await api("/api/lessons", { method: "POST", json: { date, time, coachId, participants, memo } });
+      setMembers([]);
+      setMemo("");
+      if (isMember) await reload();
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={isMember ? "레슨 예약" : "레슨 등록"}>
+      <form onSubmit={submit} className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="날짜"><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="시작 시각" hint="10분 단위, 40분 레슨">
+            <Input type="time" step={600} required value={time} onChange={(e) => setTime(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="담당 선생님">
+          <Select required value={coachId} onChange={(e) => setCoachId(e.target.value)}>
+            {coaches.length === 0 && <option value="">등록된 선생님이 없습니다</option>}
+            {coaches.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+          </Select>
+        </Field>
+        {isMember ? (
+          <Field label="사용할 수강권" hint="비워 두면 결제일이 빠른 쿠폰형부터 씁니다">
+            <Select value={productId} onChange={(e) => setProductId(e.target.value)}>
+              <option value="">자동 선택</option>
+              {coupons.map((p) => <option key={p._id} value={p._id}>{p.productName} (잔여 {p.available})</option>)}
+            </Select>
+          </Field>
+        ) : (
+          <Field label="참여 회원" hint="여러 명을 고르면 단체 레슨이 됩니다. 수강권은 결제일이 빠른 것부터 씁니다.">
+            <MemberPicker selected={members} onChange={setMembers} />
+          </Field>
+        )}
+        {!isMember && <Field label="메모"><Textarea value={memo} onChange={(e) => setMemo(e.target.value)} /></Field>}
+        {isMember && coupons.length === 0 && <ErrorText error="예약할 수 있는 쿠폰형 수강권이 없습니다." />}
+        <ErrorText error={error} />
+        <div className="flex justify-end gap-2 pt-1">
+          <Button type="button" variant="secondary" onClick={onClose}>닫기</Button>
+          <Button type="submit" disabled={busy || (!isMember && members.length === 0) || (isMember && coupons.length === 0)}>
+            {busy ? "저장 중…" : isMember ? "예약" : "등록"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** 레슨마다 key로 새로 마운트된다. */
+export function LessonDetailModal({ lesson, onClose, onChanged }: {
+  lesson: CalLesson; onClose: () => void; onChanged: () => void;
+}) {
+  const { me, reload } = useSession();
+  const coaches = useCoaches();
+  const [data, setData] = useState<CalLesson>(lesson);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [edit, setEdit] = useState({
+    date: kstDate(lesson.startAt), time: kstTime(lesson.startAt), coachId: lesson.coach?._id ?? "", memo: lesson.memo ?? "",
+  });
+  const [adding, setAdding] = useState<MemberRow[]>([]);
+  const isAcademy = me.role === "ACADEMY";
+
+
+  async function run(fn: () => Promise<CalLesson | void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await fn();
+      if (next) setData(next);
+      if (!isAcademy) await reload();
+      onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const setStatus = (pid: string, status: string) =>
+    run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${pid}`, { method: "PATCH", json: { status } }));
+
+  const date = kstDate(data.startAt);
+  const live = (data.participants ?? []).filter((p) => p.status !== "CANCELED");
+  const canCancelLesson = isAcademy && data.status !== "CANCELED" && live.every((p) => p.status === "RESERVED");
+
+  return (
+    <Modal open onClose={onClose} title="레슨 상세">
+      <div className="space-y-4">
+        <div className="rounded-lg bg-zinc-50 p-3 text-sm">
+          <p className="font-semibold">{date} ({WEEKDAYS[weekday(date)]}) {kstTime(data.startAt)}–{kstTime(data.endAt)}</p>
+          <p className="text-zinc-600">선생님: {data.coach?.name}{data.groupSize && data.groupSize > 1 ? ` · 단체 ${data.groupSize}명` : ""}</p>
+          {data.memo && <p className="mt-1 whitespace-pre-wrap text-zinc-600">{data.memo}</p>}
+          {data.status === "CANCELED" && <Badge tone="rose">취소된 레슨</Badge>}
+        </div>
+
+        <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+          {(data.participants ?? []).map((p) => (
+            <li key={p._id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                <p className={cx("font-medium", p.status === "CANCELED" && "text-zinc-400 line-through")}>{p.memberName}</p>
+                <p className="text-xs text-zinc-500">{p.productName}{p.pausedOnDate && " · 휴회 기간"}</p>
+              </div>
+              <Badge tone={p.status === "COMPLETED" ? "green" : p.status === "NO_SHOW" ? "rose" : p.status === "CANCELED" ? "zinc" : "sky"}>
+                {PARTICIPANT_LABEL[p.status]}
+              </Badge>
+              {isAcademy && p.status !== "CANCELED" && (
+                <div className="flex gap-1">
+                  {p.status !== "COMPLETED" && <Button variant="secondary" className="px-2 py-1 text-xs" disabled={busy} onClick={() => setStatus(p._id, "COMPLETED")}>완료</Button>}
+                  {p.status !== "NO_SHOW" && <Button variant="secondary" className="px-2 py-1 text-xs" disabled={busy} onClick={() => setStatus(p._id, "NO_SHOW")}>노쇼</Button>}
+                  {p.status === "RESERVED" && <Button variant="danger" className="px-2 py-1 text-xs" disabled={busy} onClick={() => setStatus(p._id, "CANCELED")}>취소</Button>}
+                </div>
+              )}
+              {!isAcademy && p.status === "RESERVED" && (
+                <Button variant="danger" className="px-2 py-1 text-xs" disabled={busy}
+                  onClick={() => confirm("예약을 취소할까요?") && setStatus(p._id, "CANCELED")}>예약 취소</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {isAcademy && <p className="text-xs text-zinc-500">완료·노쇼는 1회 차감됩니다. 차감 후 정정은 회원 상세의 수동 조정을 사용하세요.</p>}
+
+        {isAcademy && data.status !== "CANCELED" && (
+          <>
+            {editing ? (
+              <div className="space-y-3 rounded-lg border border-zinc-200 p-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="날짜"><Input type="date" value={edit.date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} /></Field>
+                  <Field label="시각"><Input type="time" step={600} value={edit.time} onChange={(e) => setEdit({ ...edit, time: e.target.value })} /></Field>
+                </div>
+                <Field label="선생님">
+                  <Select value={edit.coachId} onChange={(e) => setEdit({ ...edit, coachId: e.target.value })}>
+                    {coaches.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                  </Select>
+                </Field>
+                <Field label="메모"><Textarea value={edit.memo} onChange={(e) => setEdit({ ...edit, memo: e.target.value })} /></Field>
+                <Field label="회원 추가 (단체)">
+                  <MemberPicker selected={adding} onChange={setAdding} exclude={live.map((p) => p.memberId)} />
+                </Field>
+                <div className="flex justify-end gap-2">
+                  <Button variant="secondary" onClick={() => setEditing(false)}>취소</Button>
+                  <Button disabled={busy} onClick={() => run(async () => {
+                    const body: Record<string, unknown> = { coachId: edit.coachId, memo: edit.memo };
+                    if (edit.date !== date || edit.time !== kstTime(data.startAt)) Object.assign(body, { date: edit.date, time: edit.time });
+                    if (adding.length) body.addParticipants = adding.map((m) => ({ memberId: m._id }));
+                    const next = await api<CalLesson>(`/api/lessons/${data._id}`, { method: "PATCH", json: body });
+                    setEditing(false);
+                    setAdding([]);
+                    return next;
+                  })}>저장</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="secondary" onClick={() => setEditing(true)}>수정 / 회원 추가</Button>
+                {canCancelLesson && (
+                  <Button variant="danger" disabled={busy} onClick={() => confirm("레슨 전체를 취소할까요?") &&
+                    run(() => api<CalLesson>(`/api/lessons/${data._id}`, { method: "PATCH", json: { status: "CANCELED" } }))}>
+                    레슨 취소
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        <ErrorText error={error} />
+      </div>
+    </Modal>
+  );
+}
