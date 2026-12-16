@@ -131,3 +131,26 @@ describe("비밀번호 변경 후 이전 토큰 무효", () => {
     await expect(authenticate(req(fresh.token))).resolves.toBeTruthy();
   });
 });
+
+describe("잔여 표시는 예약 중을 빼지 않는다", () => {
+  it("총 4회, 사용 1, 예약 중 3 → 잔여 3, 예약 가능 0", async () => {
+    const { listMembers, getMemberDetail } = await import("@/lib/services/members");
+    const { myProducts } = await import("@/lib/services/enrollments");
+    const { dashboardSummary } = await import("@/lib/services/dashboard");
+    const ctx = await newAcademy();
+    const { coach, member } = await seed(ctx);
+    const ticket = await couponFor(ctx, member._id, 4);
+    await book(ctx, id(coach), [id(member)], "2026-12-01", "10:00"); // 과거 → 사용 1
+    for (const d of ["2099-01-10", "2099-01-11", "2099-01-12"]) await book(ctx, id(coach), [id(member)], d, "10:00");
+    expect(await codeOf(book(ctx, id(coach), [id(member)], "2099-01-13", "10:00"))).toBe("NO_AVAILABLE_COUNT");
+
+    const list = await listMembers(ctx, { page: 1, limit: 20 });
+    expect(list.items[0]).toMatchObject({ remaining: 3, available: 0 });
+    const detail = await getMemberDetail(ctx, member._id);
+    expect(detail.products[0]).toMatchObject({ remaining: 3, available: 0, usedCount: 1, reservedCount: 3 });
+    const mine = await myProducts({ ...ctx, role: "MEMBER", memberId: member._id });
+    expect(mine.find((p) => p._id.equals(ticket._id))).toMatchObject({ remaining: 3, available: 0 });
+    const dash = await dashboardSummary(ctx);
+    expect(dash.lowRemaining).toHaveLength(0); // 잔여 3 → 2회 이하 아님
+  });
+});

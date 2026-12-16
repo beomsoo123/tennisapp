@@ -7,7 +7,7 @@ import { CountAdjustment, CourtSlot, Lesson, Member, MemberProduct, Product } fr
 import { addDays, isValidDate, kstToUtc, kstWeekday, TIME_RE, todayKst } from "../time";
 import { requireActiveCoach } from "./catalog";
 import { cancelReservations, createLessonAt } from "./lessons";
-import { availableCount, isPausedOn, refreshExpired, syncExhausted } from "./memberProducts";
+import { availableCount, isPausedOn, refreshExpired, remainingCount, syncExhausted } from "./memberProducts";
 
 const objectId = z.string().refine((v) => Types.ObjectId.isValid(v), "잘못된 ID입니다.");
 const dateStr = z.string().refine(isValidDate, "날짜 형식이 올바르지 않습니다 (YYYY-MM-DD).");
@@ -326,6 +326,7 @@ export async function myProducts(ctx: AuthContext) {
     totalCount: p.totalCount,
     usedCount: p.usedCount,
     reservedCount: p.reservedCount,
+    remaining: remainingCount(p),
     available: availableCount(p),
     startsOn: p.startsOn,
     endsOn: p.endsOn,

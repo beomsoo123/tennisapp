@@ -6,7 +6,7 @@ import {
   api, type CalLesson, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, WEEKDAYS, weekday,
 } from "@/lib/client";
 
-interface MemberRow { _id: string; name: string; phone: string; remaining: number; paused: boolean }
+interface MemberRow { _id: string; name: string; phone: string; remaining: number; available: number; paused: boolean }
 interface Coach { _id: string; name: string; status: string }
 
 function useCoaches() {
@@ -51,7 +51,7 @@ function MemberPicker({ selected, onChange, exclude = [] }: {
               <span>{r.name} <span className="text-xs text-zinc-500">{r.phone}</span></span>
               <span className="flex gap-1">
                 {r.paused && <Badge tone="amber">정지</Badge>}
-                <Badge tone={r.remaining > 0 ? "green" : "rose"}>잔여 {r.remaining}</Badge>
+                <Badge tone={r.available > 0 ? "green" : "rose"}>예약 가능 {r.available}</Badge>
               </span>
             </button>
           </li>
@@ -121,7 +121,7 @@ export function CreateLessonModal({ onClose, onSaved, initial }: {
           <Field label="사용할 수강권" hint="비워 두면 결제일이 빠른 쿠폰형부터 씁니다">
             <Select value={productId} onChange={(e) => setProductId(e.target.value)}>
               <option value="">자동 선택</option>
-              {coupons.map((p) => <option key={p._id} value={p._id}>{p.productName} (잔여 {p.available})</option>)}
+              {coupons.map((p) => <option key={p._id} value={p._id}>{p.productName} (예약 가능 {p.available})</option>)}
             </Select>
           </Field>
         ) : (

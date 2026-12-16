@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, Input, PageHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
 
-interface Row { _id: string; name: string; phone: string; isMinor: boolean; hasAccount: boolean; remaining: number; paused: boolean }
+interface Row { _id: string; name: string; phone: string; isMinor: boolean; hasAccount: boolean; remaining: number; available: number; paused: boolean }
 interface ListRes { items: Row[]; total: number; totalMembers: number; page: number; limit: number }
 
 export default function MembersPage() {

@@ -4,7 +4,7 @@ import { api } from "@/lib/client";
 
 export interface MyProduct {
   _id: string; productName: string; type: string; status: string; totalCount: number; usedCount: number;
-  reservedCount: number; available: number; startsOn: string; endsOn: string | null; pausedNow: boolean;
+  reservedCount: number; remaining: number; available: number; startsOn: string; endsOn: string | null; pausedNow: boolean;
   pauses: { startDate: string; endDate: string }[];
 }
 export interface Me {

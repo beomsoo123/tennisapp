@@ -13,7 +13,12 @@ import { todayKst } from "../time";
 type Counts = Pick<MemberProductDoc, "totalCount" | "usedCount" | "reservedCount">;
 type Paused = Pick<MemberProductDoc, "pauses">;
 
-/** 잔여 = 총 횟수 − 사용 횟수 − 예약 중 횟수 (§5.1, §12-Q3) */
+/** 잔여 = 총 횟수 − 사용 횟수. 예약만 하고 아직 차감되지 않은 횟수는 잔여에 포함된다. (화면 표시용) */
+export function remainingCount(p: Pick<Counts, "totalCount" | "usedCount">): number {
+  return p.totalCount - p.usedCount;
+}
+
+/** 예약 가능 = 잔여 − 예약 중 횟수. 새 예약을 받을 수 있는지는 이 값으로 판단한다 (BR-5, §12-Q3). */
 export function availableCount(p: Counts): number {
   return p.totalCount - p.usedCount - (p.reservedCount ?? 0);
 }

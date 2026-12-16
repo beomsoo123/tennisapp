@@ -6,7 +6,7 @@
  *   휴회 확인과 예약 횟수 증가를 한 문서의 원자적 업데이트로 처리하기 위해서다.
  * - lesson_participants → lessons 문서에 내장(participants). 참여자 id는 서브문서 _id.
  * - member_products.reservedCount: 예약 중 횟수를 카운터로 유지한다.
- *   잔여 = totalCount − usedCount − reservedCount.
+ *   잔여 = totalCount − usedCount, 예약 가능 = 잔여 − reservedCount.
  * - court_slots: 코트 겹침(BR-6)을 유니크 인덱스로 막기 위한 10분 단위 점유 기록.
  */
 import mongoose, { Schema, type InferSchemaType, type Model, Types } from "mongoose";

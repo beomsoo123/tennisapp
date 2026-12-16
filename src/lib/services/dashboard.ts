@@ -4,7 +4,7 @@ import type { AuthContext } from "../auth";
 import { config } from "../config";
 import { Lesson, Member, MemberProduct, User } from "../models";
 import { kstMonthRange, todayKst } from "../time";
-import { availableCount, isPausedOn, refreshExpired } from "./memberProducts";
+import { isPausedOn, refreshExpired, remainingCount } from "./memberProducts";
 import { type CalendarLesson, listLessons } from "./lessons";
 
 export async function dashboardSummary(ctx: AuthContext, now = new Date()) {
@@ -29,7 +29,7 @@ export async function dashboardSummary(ctx: AuthContext, now = new Date()) {
     const key = p.memberId.toString();
     if (!activeIds.has(key)) continue;
     const cur = byMember.get(key) ?? { remaining: 0, paused: false };
-    cur.remaining += availableCount(p);
+    cur.remaining += remainingCount(p);
     cur.paused ||= isPausedOn(p, today);
     byMember.set(key, cur);
   }

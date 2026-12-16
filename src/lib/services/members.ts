@@ -10,7 +10,7 @@ import { AppError } from "../errors";
 import { CountAdjustment, Lesson, Member, MemberProduct, SignupCode } from "../models";
 import { isValidDate, todayKst } from "../time";
 import { cancelReservationsForMember } from "./lessons";
-import { availableCount, isPausedOn, refreshExpired } from "./memberProducts";
+import { availableCount, isPausedOn, refreshExpired, remainingCount } from "./memberProducts";
 
 const phone = z.string().trim().max(30);
 
@@ -85,7 +85,8 @@ export async function listMembers(ctx: AuthContext, query: z.infer<typeof member
         phone: m.phone,
         isMinor: m.isMinor,
         hasAccount: Boolean(m.userId),
-        remaining: mine.reduce((sum, p) => sum + availableCount(p), 0),
+        remaining: mine.reduce((sum, p) => sum + remainingCount(p), 0),
+        available: mine.reduce((sum, p) => sum + availableCount(p), 0),
         paused: mine.some((p) => isPausedOn(p, today)),
       };
     }),
@@ -145,6 +146,7 @@ export async function getMemberDetail(ctx: AuthContext, id: Types.ObjectId) {
     member: { ...rest, hasPhoto: Boolean(idPhotoPath), hasAccount: Boolean(member.userId) },
     products: products.map((p) => ({
       ...p,
+      remaining: remainingCount(p),
       available: availableCount(p),
       pausedNow: isPausedOn(p, today),
     })),

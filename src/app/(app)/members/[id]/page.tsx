@@ -10,7 +10,7 @@ import {
 interface Pause { _id: string; startDate: string; endDate: string; reason: string }
 interface Ticket {
   _id: string; productName: string; type: string; status: string; totalCount: number; usedCount: number; reservedCount: number;
-  available: number; pausedNow: boolean; paidAt: string; paymentMethod: string; pricePaid: number; startsOn: string;
+  remaining: number; available: number; pausedNow: boolean; paidAt: string; paymentMethod: string; pricePaid: number; startsOn: string;
   endsOn: string | null; memo: string; statusReason: string | null; pauses: Pause[];
   fixedSchedule: { slots?: { weekday: number; startTime: string }[] } | null;
 }
@@ -140,8 +140,8 @@ export default function MemberDetailPage() {
                     {p.pausedNow && <Badge tone="amber">휴회 중</Badge>}
                   </div>
                   <p className="mt-1 text-sm">
-                    잔여 <b className="tabular-nums">{p.available}</b> / {p.totalCount}회
-                    <span className="text-zinc-500"> · 사용 {p.usedCount} · 예약 중 {p.reservedCount}</span>
+                    잔여 <b className="tabular-nums">{p.remaining}</b> / {p.totalCount}회
+                    <span className="text-zinc-500"> · 사용 {p.usedCount} · 예약 중 {p.reservedCount} · 예약 가능 {p.available}</span>
                   </p>
                   <p className="text-xs text-zinc-500">
                     결제 {p.paidAt} · {p.paymentMethod || "수단 미기록"} · {won(p.pricePaid)} · 기간 {p.startsOn} ~ {p.endsOn ?? "무기한"}
@@ -295,7 +295,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
     <Modal open onClose={onClose} title={title}>
       <form onSubmit={submit} className="space-y-3">
         {action.kind !== "enroll" && (
-          <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm">{action.ticket.productName} · 잔여 {action.ticket.available}회</p>
+          <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm">{action.ticket.productName} · 잔여 {action.ticket.remaining}회 (예약 가능 {action.ticket.available}회)</p>
         )}
         {action.kind === "enroll" && (
           <>
