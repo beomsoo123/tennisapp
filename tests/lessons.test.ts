@@ -283,7 +283,7 @@ describe("정기형 (§4.9)", () => {
       ctx, member._id,
       {
         productId: id(fixed), paidAt: "2027-01-02", paymentMethod: "카드", memo: "",
-        schedule: { weekday: 2, startTime: "19:00", startsOn: "2027-01-02", coachId },
+        schedule: { slots: [{ weekday: 2, startTime: "19:00" }], startsOn: "2027-01-02", coachId },
       },
       NOW,
     );
@@ -293,6 +293,42 @@ describe("정기형 (§4.9)", () => {
     expect(lessons[3].startAt.toISOString()).toBe("2027-01-26T10:00:00.000Z");
     expect(res.memberProduct.reservedCount).toBe(4);
     expect(res.memberProduct.endsOn).toBe("2027-04-01");
+  });
+
+  it("주 2회(화 19:00, 목 20:00)는 두 요일을 날짜순으로 번갈아 만든다", async () => {
+    const { ctx, coachId, member } = await setup();
+    const fixed = await createProduct(ctx, {
+      name: "주2회", type: "FIXED_SCHEDULE", totalCount: 5, price: 0, periodDays: 90,
+    });
+    const res = await enroll(
+      ctx, member._id,
+      {
+        productId: id(fixed), paidAt: "2027-01-02", paymentMethod: "", memo: "",
+        schedule: {
+          slots: [{ weekday: 4, startTime: "20:00" }, { weekday: 2, startTime: "19:00" }],
+          startsOn: "2027-01-02", coachId,
+        },
+      },
+      NOW,
+    );
+    const lessons = await Lesson.find({ _id: { $in: res.lessons } }).sort({ startAt: 1 }).lean();
+    expect(lessons.map((l) => l.startAt.toISOString())).toEqual([
+      "2027-01-05T10:00:00.000Z", // 화 19:00 KST
+      "2027-01-07T11:00:00.000Z", // 목 20:00 KST
+      "2027-01-12T10:00:00.000Z",
+      "2027-01-14T11:00:00.000Z",
+      "2027-01-19T10:00:00.000Z",
+    ]);
+    expect(res.memberProduct.reservedCount).toBe(5);
+  });
+
+  it("같은 요일을 두 번 고를 수 없다", async () => {
+    const { enrollSchema } = await import("@/lib/services/enrollments");
+    const r = enrollSchema.safeParse({
+      productId: "000000000000000000000000", paidAt: "2027-01-02",
+      schedule: { slots: [{ weekday: 2, startTime: "19:00" }, { weekday: 2, startTime: "20:00" }], startsOn: "2027-01-02", coachId: "000000000000000000000000" },
+    });
+    expect(r.success).toBe(false);
   });
 
   it("한 회차라도 코트가 겹치면 전체를 되돌린다", async () => {
@@ -305,7 +341,7 @@ describe("정기형 (§4.9)", () => {
       ctx, member._id,
       {
         productId: id(fixed), paidAt: "2027-01-02", paymentMethod: "", memo: "",
-        schedule: { weekday: 2, startTime: "19:00", startsOn: "2027-01-02", coachId },
+        schedule: { slots: [{ weekday: 2, startTime: "19:00" }], startsOn: "2027-01-02", coachId },
       },
       NOW,
     ).catch((e) => e);
@@ -340,7 +376,7 @@ describe("회원 계정 권한 (§3)", () => {
     const fixed = await createProduct(ctx, { name: "정기", type: "FIXED_SCHEDULE", totalCount: 2, price: 0, periodDays: 30 });
     const res = await enroll(ctx, m._id, {
       productId: id(fixed), paidAt: "2027-01-02", paymentMethod: "", memo: "",
-      schedule: { weekday: 3, startTime: "08:00", startsOn: "2027-01-02", coachId },
+      schedule: { slots: [{ weekday: 3, startTime: "08:00" }], startsOn: "2027-01-02", coachId },
     }, NOW);
     const me = await memberCtx(ctx, id(m));
     await expectCode(

@@ -124,10 +124,18 @@ const pauseSchema = new Schema(
   { _id: true },
 );
 
-const fixedScheduleSchema = new Schema(
+const scheduleSlotSchema = new Schema(
   {
     weekday: { type: Number, required: true, min: 0, max: 6 },
     startTime: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+/** 정기형 일정. 주 1회면 slots 1개, 주 2회면 2개 (요일마다 시각을 따로 둘 수 있다). */
+const fixedScheduleSchema = new Schema(
+  {
+    slots: { type: [scheduleSlotSchema], required: true },
     startsOn: { type: String, required: true },
     coachId: { type: ObjectId, required: true },
   },

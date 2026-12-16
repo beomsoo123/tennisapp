@@ -69,7 +69,7 @@ describe("회원 취소 권한", () => {
     const fixed = await createProduct(ctx, { name: "정기", type: "FIXED_SCHEDULE", totalCount: 1, price: 0, periodDays: 30 });
     const res = await enroll(ctx, m._id, {
       productId: id(fixed), paidAt: "2027-01-02", paymentMethod: "", memo: "",
-      schedule: { weekday: 3, startTime: "08:00", startsOn: "2027-01-02", coachId },
+      schedule: { slots: [{ weekday: 3, startTime: "08:00" }], startsOn: "2027-01-02", coachId },
     }, NOW);
     const lesson = (await Lesson.findById(res.lessons[0]).lean())!;
     expect(await codeOf(updateParticipant(asMember(ctx, id(m)), lesson._id, lesson.participants[0]._id, { status: "CANCELED" }, NOW)))

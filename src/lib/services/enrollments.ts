@@ -19,11 +19,14 @@ export const enrollSchema = z.object({
   /** 생략하면 상품 가격 (§4.5) */
   pricePaid: z.number().int().min(0).optional(),
   memo: z.string().max(1000).default(""),
-  /** 정기형만: 요일(0=일), 시각, 시작일, 담당 선생님 */
+  /** 정기형만: 요일(0=일)·시각 목록(주 1회면 1개, 주 2회면 2개), 시작일, 담당 선생님 */
   schedule: z
     .object({
-      weekday: z.number().int().min(0).max(6),
-      startTime: z.string().regex(TIME_RE),
+      slots: z
+        .array(z.object({ weekday: z.number().int().min(0).max(6), startTime: z.string().regex(TIME_RE) }))
+        .min(1, "요일을 하나 이상 고르세요.")
+        .max(7)
+        .refine((s) => new Set(s.map((x) => x.weekday)).size === s.length, "같은 요일을 두 번 고를 수 없습니다."),
       startsOn: dateStr,
       coachId: objectId,
     })
@@ -67,13 +70,23 @@ async function requireMemberProduct(academyId: Types.ObjectId, id: Types.ObjectI
   return mp;
 }
 
-/** 정기형: 시작일부터 기간 안에서 해당 요일 날짜를 횟수만큼 뽑는다. */
-export function fixedScheduleDates(startsOn: string, endsOn: string, weekday: number, count: number) {
-  const dates: string[] = [];
-  let d = startsOn;
-  while (kstWeekday(d) !== weekday) d = addDays(d, 1);
-  for (; d <= endsOn && dates.length < count; d = addDays(d, 7)) dates.push(d);
-  return dates;
+export interface ScheduleSlot {
+  weekday: number;
+  startTime: string;
+}
+
+/**
+ * 정기형: 시작일부터 기간 안에서 고른 요일들의 회차를 날짜순으로 횟수만큼 뽑는다.
+ * 예) 화·목 주 2회, 8회권 → 화, 목, 화, 목 … 8회.
+ */
+export function fixedScheduleDates(startsOn: string, endsOn: string, slots: ScheduleSlot[], count: number) {
+  const byWeekday = new Map(slots.map((s) => [s.weekday, s.startTime]));
+  const out: { date: string; startTime: string }[] = [];
+  for (let d = startsOn; d <= endsOn && out.length < count; d = addDays(d, 1)) {
+    const time = byWeekday.get(kstWeekday(d));
+    if (time) out.push({ date: d, startTime: time });
+  }
+  return out;
 }
 
 export async function enroll(
@@ -98,10 +111,10 @@ export async function enroll(
   const days = isFixed ? product.periodDays : product.validDays;
   const endsOn = days ? addDays(startsOn, days - 1) : null;
 
-  let dates: string[] = [];
+  let sessions: { date: string; startTime: string }[] = [];
   if (isFixed) {
-    dates = fixedScheduleDates(startsOn, endsOn!, input.schedule!.weekday, product.totalCount);
-    if (dates.length === 0) throw new AppError("VALIDATION_ERROR", "기간 안에 해당 요일이 없습니다.");
+    sessions = fixedScheduleDates(startsOn, endsOn!, input.schedule!.slots, product.totalCount);
+    if (sessions.length === 0) throw new AppError("VALIDATION_ERROR", "기간 안에 해당 요일이 없습니다.");
   }
 
   // 상품 정보는 스냅샷으로 복사한다 (§4.4).
@@ -128,13 +141,13 @@ export async function enroll(
   // §4.9: 정기 레슨을 만든다. 한 회차라도 코트가 겹치면 전체를 되돌리고 겹친 날짜를 알려 준다.
   const created: Types.ObjectId[] = [];
   const conflicts: string[] = [];
-  for (const date of dates) {
+  for (const { date, startTime } of sessions) {
     try {
       const lesson = await createLessonAt(
         ctx.academyId,
         ctx.userId,
         {
-          startAt: kstToUtc(date, input.schedule!.startTime),
+          startAt: kstToUtc(date, startTime),
           coachId: new Types.ObjectId(input.schedule!.coachId),
           participants: [{ memberId, memberProductId: mp._id }],
           memo: `정기: ${product.name}`,

@@ -12,7 +12,7 @@ interface Ticket {
   _id: string; productName: string; type: string; status: string; totalCount: number; usedCount: number; reservedCount: number;
   available: number; pausedNow: boolean; paidAt: string; paymentMethod: string; pricePaid: number; startsOn: string;
   endsOn: string | null; memo: string; statusReason: string | null; pauses: Pause[];
-  fixedSchedule: { weekday: number; startTime: string } | null;
+  fixedSchedule: { slots?: { weekday: number; startTime: string }[] } | null;
 }
 interface Detail {
   member: Record<string, string | boolean | null> & { _id: string; name: string; hasPhoto: boolean; hasAccount: boolean };
@@ -145,7 +145,10 @@ export default function MemberDetailPage() {
                   </p>
                   <p className="text-xs text-zinc-500">
                     결제 {p.paidAt} · {p.paymentMethod || "수단 미기록"} · {won(p.pricePaid)} · 기간 {p.startsOn} ~ {p.endsOn ?? "무기한"}
-                    {p.fixedSchedule && ` · 매주 ${WEEKDAYS[p.fixedSchedule.weekday]} ${p.fixedSchedule.startTime}`}
+                    {p.fixedSchedule?.slots?.length
+                      ? ` · 매주 ${[...p.fixedSchedule.slots].sort((a, b) => a.weekday - b.weekday)
+                          .map((s) => `${WEEKDAYS[s.weekday]} ${s.startTime}`).join(", ")}`
+                      : ""}
                   </p>
                   {p.statusReason && <p className="text-xs text-zinc-600">{p.statusReason}</p>}
                   {p.memo && <p className="text-xs text-zinc-600">메모: {p.memo}</p>}
@@ -222,8 +225,18 @@ function ActionModal({ action, memberId, onClose, onDone }: {
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState<Record<string, string>>({
     paidAt: todayKst(), startsOn: todayKst(), startDate: todayKst(), endDate: todayKst(), refundedOn: todayKst(),
-    delta: "1", direction: "deduct", weekday: "2", startTime: "19:00",
+    delta: "1", direction: "deduct",
   });
+  /** 정기형 요일별 시각. 주 1회면 하나, 주 2회면 두 개를 고른다. */
+  const [slots, setSlots] = useState<Record<number, string>>({ 2: "19:00" });
+  const toggleDay = (w: number) =>
+    setSlots((cur) => {
+      const next = { ...cur };
+      if (w in next) delete next[w];
+      else next[w] = Object.values(cur)[0] ?? "19:00";
+      return next;
+    });
+  const pickedDays = Object.keys(slots).map(Number).sort((a, b) => a - b);
   const [products, setProducts] = useState<Product[]>([]);
   const [coaches, setCoaches] = useState<{ _id: string; name: string; status: string }[]>([]);
   const [members, setMembers] = useState<{ _id: string; name: string; phone: string }[]>([]);
@@ -254,7 +267,10 @@ function ActionModal({ action, memberId, onClose, onDone }: {
             productId: f.productId, paidAt: f.paidAt, paymentMethod: f.paymentMethod ?? "", memo: f.memo ?? "",
             pricePaid: f.pricePaid ? Number(f.pricePaid) : undefined,
             schedule: product?.type === "FIXED_SCHEDULE"
-              ? { weekday: Number(f.weekday), startTime: f.startTime, startsOn: f.startsOn, coachId: f.coachId || coaches[0]?._id }
+              ? {
+                  slots: pickedDays.map((w) => ({ weekday: w, startTime: slots[w] })),
+                  startsOn: f.startsOn, coachId: f.coachId || coaches[0]?._id,
+                }
               : undefined,
           },
         });
@@ -306,14 +322,28 @@ function ActionModal({ action, memberId, onClose, onDone }: {
             </Field>
             {product?.type === "FIXED_SCHEDULE" && (
               <div className="space-y-3 rounded-lg border border-sky-200 bg-sky-50/50 p-3">
-                <p className="text-sm text-sky-900">정기형: 시작일부터 {product.periodDays}일 안에서 해당 요일로 {product.totalCount}회 레슨을 만듭니다.</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="요일">
-                    <Select value={f.weekday} onChange={set("weekday")}>
-                      {WEEKDAYS.map((w, i) => <option key={w} value={i}>{w}요일</option>)}
-                    </Select>
+                <p className="text-sm text-sky-900">
+                  정기형: 시작일부터 {product.periodDays}일 안에서 고른 요일로 {product.totalCount}회 레슨을 만듭니다.
+                  {pickedDays.length > 1 && ` (주 ${pickedDays.length}회)`}
+                </p>
+                <div>
+                  <p className="mb-1 text-sm font-medium text-zinc-700">요일 <span className="font-normal text-zinc-500">· 주 2회면 두 요일을 고르세요</span></p>
+                  <div className="flex gap-1">
+                    {WEEKDAYS.map((w, i) => (
+                      <button key={w} type="button" aria-pressed={i in slots} onClick={() => toggleDay(i)}
+                        className={`h-9 flex-1 rounded-lg border text-sm ${i in slots ? "border-emerald-700 bg-emerald-700 font-semibold text-white" : "border-zinc-300 bg-white text-zinc-700"}`}>
+                        {w}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {pickedDays.map((w) => (
+                  <Field key={w} label={`${WEEKDAYS[w]}요일 시각`}>
+                    <Input type="time" step={600} required value={slots[w]}
+                      onChange={(e) => setSlots({ ...slots, [w]: e.target.value })} />
                   </Field>
-                  <Field label="시각"><Input type="time" step={600} value={f.startTime} onChange={set("startTime")} /></Field>
+                ))}
+                <div className="grid grid-cols-2 gap-3">
                   <Field label="시작일"><Input type="date" value={f.startsOn} onChange={set("startsOn")} /></Field>
                   <Field label="선생님">
                     <Select value={f.coachId ?? coaches[0]?._id ?? ""} onChange={set("coachId")}>
@@ -372,7 +402,9 @@ function ActionModal({ action, memberId, onClose, onDone }: {
         <ErrorText error={error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>닫기</Button>
-          <Button type="submit" disabled={busy}>{busy ? "처리 중…" : "확인"}</Button>
+          <Button type="submit" disabled={busy || (product?.type === "FIXED_SCHEDULE" && pickedDays.length === 0)}>
+            {busy ? "처리 중…" : "확인"}
+          </Button>
         </div>
       </form>
     </Modal>
