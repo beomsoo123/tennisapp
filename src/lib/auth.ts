@@ -74,7 +74,11 @@ function readToken(req: Request): string | null {
  * 회원 계정은 회원 레코드가 삭제(숨김)되면 더 이상 쓸 수 없다.
  */
 export async function authenticate(req: Request, ...roles: Role[]): Promise<AuthContext> {
-  const token = readToken(req);
+  return authenticateToken(readToken(req), ...roles);
+}
+
+/** 서버 컴포넌트처럼 Request 객체가 없는 곳에서 쿠키 값으로 인증한다. */
+export async function authenticateToken(token: string | null | undefined, ...roles: Role[]): Promise<AuthContext> {
   if (!token) throw new AppError("UNAUTHORIZED");
   const ctx = await verifyToken(token);
   if (roles.length > 0 && !roles.includes(ctx.role)) throw new AppError("FORBIDDEN");

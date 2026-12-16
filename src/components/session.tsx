@@ -1,6 +1,5 @@
 "use client";
-import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import { api } from "@/lib/client";
 
 export interface MyProduct {
@@ -19,16 +18,12 @@ export interface Me {
 
 const SessionContext = createContext<{ me: Me; reload: () => Promise<void> } | null>(null);
 
-export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
+/** 로그인 정보는 서버 레이아웃이 쿠키로 미리 읽어 initial로 넘긴다. reload()는 화면에서 바뀐 뒤 다시 불러올 때 쓴다. */
+export function SessionProvider({ initial, children }: { initial: Me; children: React.ReactNode }) {
+  const [me, setMe] = useState(initial);
   const reload = useCallback(async () => {
     setMe(await api<Me>("/api/me"));
   }, []);
-  useEffect(() => {
-    api<Me>("/api/me").then(setMe).catch(() => router.replace("/login"));
-  }, [router]);
-  if (!me) return <p className="p-8 text-center text-sm text-zinc-500">불러오는 중…</p>;
   return <SessionContext.Provider value={{ me, reload }}>{children}</SessionContext.Provider>;
 }
 
@@ -36,4 +31,8 @@ export function useSession() {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error("useSession outside SessionProvider");
   return ctx;
+}
+
+export function SessionLoading() {
+  return <p className="p-8 text-center text-sm text-zinc-500">불러오는 중…</p>;
 }
