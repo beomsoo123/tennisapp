@@ -6,9 +6,31 @@ function num(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+/**
+ * 운영(production)에서는 반드시 설정해야 하는 값. 개발·테스트에서는 기본값을 쓴다.
+ * 빌드(next build)도 NODE_ENV=production으로 모듈을 읽으므로, 모듈을 불러올 때가 아니라
+ * 값을 실제로 쓰는 시점(요청 처리)에 검사한다. 그래야 환경변수 없이도 빌드는 통과한다.
+ */
+function required(name: string, devDefault: string, minLength = 1): string {
+  const value = process.env[name];
+  if (value && value.length >= minLength) return value;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      value
+        ? `${name} 환경변수는 ${minLength}자 이상이어야 합니다.`
+        : `${name} 환경변수가 설정되지 않았습니다. 배포 환경(Vercel 등)의 Environment Variables에 추가하세요.`,
+    );
+  }
+  return devDefault;
+}
+
 export const config = {
-  mongoUri: process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/tennisapp",
-  jwtSecret: process.env.JWT_SECRET ?? "dev-only-secret-change-me-dev-only-secret",
+  get mongoUri() {
+    return required("MONGODB_URI", "mongodb://127.0.0.1:27017/tennisapp");
+  },
+  get jwtSecret() {
+    return required("JWT_SECRET", "dev-only-secret-change-me-dev-only-secret", 32);
+  },
   appUrl: process.env.APP_URL ?? "http://localhost:3000",
   // 업로드 파일 경로는 실행 시점 값이므로 번들 추적에서 제외한다.
   storageDir: path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_DIR ?? "./storage"),
@@ -24,9 +46,6 @@ export const config = {
   lowRemainingThreshold: 2,
 };
 
-if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
-  throw new Error("JWT_SECRET must be set in production");
-}
 if (config.lessonMinutes % config.slotMinutes !== 0) {
   throw new Error("LESSON_MINUTES must be a multiple of 10");
 }

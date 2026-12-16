@@ -27,6 +27,18 @@ npm run dev                    # http://localhost:3000
 처음 쓸 때: `/signup`에서 **업체 가입** → 선생님 추가 → 상품 등록 → 회원 등록 → 회원 상세에서 수강권 결제 등록 → 캘린더에서 레슨 등록.
 회원 계정은 회원 상세에서 **가입 코드**를 발급해 회원에게 주면, 회원이 `/signup`의 회원 가입 탭에서 만듭니다.
 
+## 배포 (Vercel)
+
+Vercel 프로젝트 **Settings → Environment Variables**에 아래 값을 넣어야 합니다. 없으면 빌드는 되지만 요청이 500 에러가 됩니다.
+
+| 이름 | 값 |
+|---|---|
+| `MONGODB_URI` | MongoDB Atlas 접속 주소 (`mongodb+srv://...`). Vercel에서는 로컬 MongoDB에 접속할 수 없습니다. |
+| `JWT_SECRET` | 32자 이상 임의 문자열. 예: `openssl rand -base64 48` |
+| `APP_URL` | 배포 주소 (예: `https://tennisapp.vercel.app`). 비밀번호 재설정 링크에 쓰입니다. |
+
+Atlas의 **Network Access**에서 Vercel이 접속할 수 있게 `0.0.0.0/0`을 허용해야 합니다 (Vercel은 고정 IP가 없음).
+
 ## 구조
 
 ```
