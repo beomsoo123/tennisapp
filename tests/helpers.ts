@@ -50,7 +50,7 @@ export async function couponFor(
   ctx: AuthContext,
   memberId: Types.ObjectId,
   totalCount = 10,
-  paidAt = "2026-12-01",
+  paidAt = "2026-10-01",
 ) {
   const product = await createProduct(ctx, { name: `${totalCount}회권`, type: "COUPON", totalCount, price: 0 });
   const res = await enroll(ctx, memberId, {

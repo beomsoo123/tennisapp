@@ -113,13 +113,14 @@ export async function release(mpId: Types.ObjectId): Promise<void> {
 
 /**
  * BR-4: 완료·노쇼 처리 시 예약 중 1회를 사용 1회로 옮긴다.
- * BR-9: 휴회 기간에는 차감할 수 없다. 양도·환불된 수강권도 차감할 수 없다.
+ * BR-9: 휴회 기간에는 차감할 수 없다.
  */
 export async function consume(mpId: Types.ObjectId, date: string): Promise<void> {
   const ok = await MemberProduct.findOneAndUpdate(
     {
       _id: mpId,
-      status: { $in: ["ACTIVE", "EXHAUSTED", "EXPIRED"] },
+      // 이미 잡혀 있던 예약의 차감이므로 상태는 묻지 않는다. 양도·환불 뒤에도
+      // 그 전에 지난 레슨(미처리 예약)은 업체가 완료·노쇼로 정리할 수 있어야 한다.
       reservedCount: { $gte: 1 },
       ...notPausedOn(date),
       $expr: { $lt: ["$usedCount", "$totalCount"] },
@@ -150,10 +151,11 @@ export async function syncExhausted(mpId: Types.ObjectId): Promise<void> {
 }
 
 /**
- * BR-8: 수강권을 지정하지 않으면 결제일이 빠른 것부터 쓴다.
+ * BR-8: 수강권을 지정하지 않으면 결제일이 빠른 것부터 예약을 시도한다.
+ * 앞 수강권이 동시에 다른 요청으로 소진되면 다음 수강권으로 넘어간다.
  * 회원이 직접 예약할 때는 쿠폰형만 쓸 수 있다 (§3).
  */
-export async function pickProduct(
+export async function reserveAny(
   academyId: Types.ObjectId,
   memberId: Types.ObjectId,
   date: string,
@@ -168,9 +170,21 @@ export async function pickProduct(
   })
     .sort({ paidAt: 1, createdAt: 1 })
     .lean();
-  const usable = candidates.filter((p) => availableCount(p) >= 1);
-  const pick = usable.find((p) => !isPausedOn(p, date));
-  if (pick) return pick._id;
-  if (usable.length > 0) throw new AppError("PRODUCT_PAUSED");
-  throw new AppError("NO_AVAILABLE_COUNT");
+  let paused = false;
+  for (const c of candidates) {
+    if (availableCount(c) < 1) continue;
+    if (isPausedOn(c, date)) {
+      paused = true;
+      continue;
+    }
+    try {
+      await reserve(academyId, c._id, memberId, date, { past: opts.past });
+      return c._id;
+    } catch (err) {
+      if (!(err instanceof AppError) || !["NO_AVAILABLE_COUNT", "PRODUCT_NOT_ACTIVE", "PRODUCT_PAUSED"].includes(err.code)) {
+        throw err;
+      }
+    }
+  }
+  throw new AppError(paused ? "PRODUCT_PAUSED" : "NO_AVAILABLE_COUNT");
 }

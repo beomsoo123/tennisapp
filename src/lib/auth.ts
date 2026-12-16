@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { Types } from "mongoose";
 import { config } from "./config";
 import { AppError } from "./errors";
-import { Member } from "./models";
+import { Member, User } from "./models";
 
 export type Role = "ACADEMY" | "MEMBER";
 
@@ -14,6 +14,8 @@ export interface AuthContext {
   role: Role;
   /** MEMBER일 때만 존재 */
   memberId: Types.ObjectId | null;
+  /** 토큰 발급 시각(초) */
+  issuedAt?: number;
 }
 
 export const TOKEN_COOKIE = "tennis_token";
@@ -52,6 +54,7 @@ export async function verifyToken(token: string): Promise<AuthContext> {
       academyId: new Types.ObjectId(String(payload.academyId)),
       role,
       memberId: payload.memberId ? new Types.ObjectId(String(payload.memberId)) : null,
+      issuedAt: payload.iat,
     };
   } catch {
     throw new AppError("UNAUTHORIZED");
@@ -75,6 +78,12 @@ export async function authenticate(req: Request, ...roles: Role[]): Promise<Auth
   if (!token) throw new AppError("UNAUTHORIZED");
   const ctx = await verifyToken(token);
   if (roles.length > 0 && !roles.includes(ctx.role)) throw new AppError("FORBIDDEN");
+  // 계정이 지워졌거나 비밀번호를 바꾼 뒤라면 예전 토큰은 쓸 수 없다.
+  const user = await User.findById(ctx.userId, { passwordChangedAt: 1 }).lean();
+  if (!user) throw new AppError("UNAUTHORIZED");
+  if (user.passwordChangedAt && (ctx.issuedAt ?? 0) * 1000 < user.passwordChangedAt.getTime() - 1000) {
+    throw new AppError("UNAUTHORIZED");
+  }
   if (ctx.role === "MEMBER") {
     const member = await Member.exists({ _id: ctx.memberId, status: "ACTIVE" });
     if (!member) throw new AppError("UNAUTHORIZED");

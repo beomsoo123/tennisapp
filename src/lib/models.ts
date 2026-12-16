@@ -46,6 +46,7 @@ const userSchema = new Schema(
     failedLoginCount: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
+    passwordChangedAt: { type: Date, default: null },
     resetTokenHash: { type: String, default: null, index: true },
     resetTokenExpiresAt: { type: Date, default: null },
     notificationSettings: { type: notificationSettingsSchema, default: () => ({}) },

@@ -178,11 +178,11 @@ export async function changeStatus(
       if (input.endDate < input.startDate) {
         throw new AppError("VALIDATION_ERROR", "종료일이 시작일보다 빠릅니다.");
       }
-      if (["TRANSFERRED", "REFUNDED"].includes(mp.status)) throw new AppError("PRODUCT_NOT_ACTIVE");
-      await MemberProduct.updateOne(
-        { _id: mpId },
+      const paused = await MemberProduct.updateOne(
+        { _id: mpId, status: { $nin: ["TRANSFERRED", "REFUNDED"] } },
         { $push: { pauses: { startDate: input.startDate, endDate: input.endDate, reason: input.reason } } },
       );
+      if (paused.matchedCount === 0) throw new AppError("PRODUCT_NOT_ACTIVE");
       // §12-Q4 기본안: 휴회 기간에 이미 잡힌 예약은 자동 취소, 기간 연장은 수동.
       const canceled = await cancelReservations(ctx.academyId, {
         memberProductId: mpId,
@@ -201,8 +201,10 @@ export async function changeStatus(
       const target = await requireMember(ctx.academyId, to);
       const from = await requireMember(ctx.academyId, mp.memberId);
       // 상태를 먼저 닫아 새 예약이 들어오지 못하게 한 뒤 예정 레슨을 취소한다 (BR-12).
+      // §12-Q6: 기간이 끝난 수강권의 남은 횟수는 소멸하므로 양도할 수 없다.
+      if (mp.status === "EXPIRED") throw new AppError("PRODUCT_NOT_ACTIVE", "기간이 끝난 수강권은 양도할 수 없습니다.");
       const closed = await MemberProduct.findOneAndUpdate(
-        { _id: mpId, status: { $in: ["ACTIVE", "EXHAUSTED", "EXPIRED"] } },
+        { _id: mpId, status: { $in: ["ACTIVE", "EXHAUSTED"] } },
         {
           $set: {
             status: "TRANSFERRED",
@@ -213,9 +215,10 @@ export async function changeStatus(
         },
       );
       if (!closed) throw new AppError("PRODUCT_NOT_ACTIVE");
-      const canceled = await cancelReservations(ctx.academyId, { memberProductId: mpId });
+      const canceled = await cancelReservations(ctx.academyId, { memberProductId: mpId, fromAt: now });
       const fresh = (await MemberProduct.findById(mpId).lean())!;
-      const remaining = fresh.totalCount - fresh.usedCount;
+      // 지난 레슨의 미처리 예약(reservedCount)은 원래 회원 몫으로 남긴다.
+      const remaining = fresh.totalCount - fresh.usedCount - fresh.reservedCount;
       let created = null;
       if (remaining > 0) {
         created = await MemberProduct.create({
@@ -248,7 +251,7 @@ export async function changeStatus(
         },
       );
       if (!closed) throw new AppError("PRODUCT_NOT_ACTIVE");
-      const canceled = await cancelReservations(ctx.academyId, { memberProductId: mpId });
+      const canceled = await cancelReservations(ctx.academyId, { memberProductId: mpId, fromAt: now });
       return { memberProduct: await MemberProduct.findById(mpId).lean(), canceledReservations: canceled };
     }
   }
@@ -267,6 +270,7 @@ export async function adjust(ctx: AuthContext, mpId: Types.ObjectId, input: z.in
   const ok = await MemberProduct.findOneAndUpdate(
     {
       _id: mpId,
+      status: { $nin: ["TRANSFERRED", "REFUNDED"] },
       $expr: {
         $and: [
           { $gte: [{ $add: ["$usedCount", input.delta] }, 0] },

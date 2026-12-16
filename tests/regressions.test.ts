@@ -1,0 +1,133 @@
+/** 코드 리뷰에서 확인된 결함의 회귀 테스트 */
+import { Types } from "mongoose";
+import { describe, expect, it } from "vitest";
+import { type AuthContext, signToken, verifyToken } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
+import { CourtSlot, Lesson, MemberProduct, User } from "@/lib/models";
+import { confirmPasswordReset, login, signupAcademy } from "@/lib/services/auth";
+import { createProduct } from "@/lib/services/catalog";
+import { changeStatus, enroll } from "@/lib/services/enrollments";
+import { createLesson, updateLesson, updateParticipant } from "@/lib/services/lessons";
+import { createMember } from "@/lib/services/members";
+import { couponFor, id, newAcademy, NOW, seed, setupTestDb } from "./helpers";
+
+setupTestDb();
+
+async function codeOf(p: Promise<unknown>) {
+  const err = await p.then(() => null, (e) => e);
+  expect(err).toBeInstanceOf(AppError);
+  return (err as AppError).code;
+}
+
+const blank = { phone: "", isMinor: false, skillLevel: "", goal: "", memo: "" };
+
+async function setup() {
+  const ctx = await newAcademy();
+  const s = await seed(ctx);
+  const ticket = await couponFor(ctx, s.member._id, 5);
+  return { ctx, ...s, ticket, coachId: id(s.coach), memberId: id(s.member) };
+}
+
+const book = (ctx: AuthContext, coachId: string, memberIds: string[], date: string, time: string, now = NOW) =>
+  createLesson(ctx, { date, time, coachId, participants: memberIds.map((memberId) => ({ memberId })), memo: "" }, now);
+
+describe("레슨 수정 실패 시 코트 슬롯 원상복구", () => {
+  it("시간 이동 + 잔여 없는 회원 추가가 실패하면 원래 시간을 계속 점유한다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    const broke = await createMember(ctx, { name: "잔여없음", ...blank });
+    expect(await codeOf(updateLesson(ctx, l._id, { time: "15:00", addParticipants: [{ memberId: id(broke) }] }, NOW)))
+      .toBe("NO_AVAILABLE_COUNT");
+    const slots = await CourtSlot.find({ lessonId: l._id }).sort({ slotStart: 1 }).lean();
+    expect(slots[0].slotStart.toISOString()).toBe("2027-01-10T01:00:00.000Z");
+    expect(slots).toHaveLength(4);
+    // 원래 시간은 여전히 막혀 있고, 15:00은 비어 있다
+    const other = await createMember(ctx, { name: "다른", ...blank });
+    await couponFor(ctx, other._id, 3);
+    expect(await codeOf(book(ctx, coachId, [id(other)], "2027-01-10", "10:00"))).toBe("LESSON_OVERLAP");
+    await book(ctx, coachId, [id(other)], "2027-01-10", "15:00");
+  });
+});
+
+describe("로그인 잠금 동시성", () => {
+  it("틀린 비밀번호를 동시에 여러 번 보내도 잠긴다", async () => {
+    await signupAcademy({ academyName: "A", email: "race@test.com", password: "password123" });
+    await Promise.allSettled(Array.from({ length: 12 }, () => login({ email: "race@test.com", password: "wrong-pass" })));
+    const u = await User.findOne({ email: "race@test.com" }).lean();
+    expect(u!.lockedUntil).toBeTruthy();
+    expect(await codeOf(login({ email: "race@test.com", password: "password123" }))).toBe("TOO_MANY_REQUESTS");
+  });
+});
+
+describe("회원 취소 권한", () => {
+  const asMember = (ctx: AuthContext, memberId: string): AuthContext =>
+    ({ ...ctx, role: "MEMBER", memberId: new Types.ObjectId(memberId) });
+
+  it("정기형 예약은 회원이 취소할 수 없다", async () => {
+    const { ctx, coachId } = await setup();
+    const m = await createMember(ctx, { name: "정기", ...blank });
+    const fixed = await createProduct(ctx, { name: "정기", type: "FIXED_SCHEDULE", totalCount: 1, price: 0, periodDays: 30 });
+    const res = await enroll(ctx, m._id, {
+      productId: id(fixed), paidAt: "2027-01-02", paymentMethod: "", memo: "",
+      schedule: { weekday: 3, startTime: "08:00", startsOn: "2027-01-02", coachId },
+    }, NOW);
+    const lesson = (await Lesson.findById(res.lessons[0]).lean())!;
+    expect(await codeOf(updateParticipant(asMember(ctx, id(m)), lesson._id, lesson.participants[0]._id, { status: "CANCELED" }, NOW)))
+      .toBe("FORBIDDEN");
+  });
+
+  it("이미 시작한 레슨은 회원이 취소할 수 없다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    const later = new Date("2027-01-10T02:00:00Z");
+    expect(await codeOf(updateParticipant(asMember(ctx, memberId), l._id, l.participants[0]._id, { status: "CANCELED" }, later)))
+      .toBe("FORBIDDEN");
+  });
+});
+
+describe("양도·환불은 예정 레슨만 취소한다 (BR-12)", () => {
+  it("지난 미처리 예약은 남기고, 나중에 완료 처리하면 원래 수강권에서 차감된다", async () => {
+    const { ctx, coachId, memberId, ticket } = await setup();
+    const pastNow = new Date("2026-11-01T00:00:00Z");
+    const past = await book(ctx, coachId, [memberId], "2026-11-20", "10:00", pastNow); // 당시엔 미래 → RESERVED
+    const future = await book(ctx, coachId, [memberId], "2099-01-10", "10:00");
+    const to = await createMember(ctx, { name: "받는", ...blank });
+    const res = await changeStatus(ctx, ticket._id, { action: "TRANSFER", toMemberId: id(to), reason: "" });
+    expect(res.canceledReservations).toBe(1);
+    expect((await Lesson.findById(past._id).lean())!.participants[0].status).toBe("RESERVED");
+    expect((await Lesson.findById(future._id).lean())!.participants[0].status).toBe("CANCELED");
+    expect(res.newMemberProduct!.totalCount).toBe(4); // 5 − 미처리 예약 1
+    await updateParticipant(ctx, past._id, past.participants[0]._id, { status: "COMPLETED" });
+    const t = (await MemberProduct.findById(ticket._id).lean())!;
+    expect(t.usedCount).toBe(1);
+    expect(t.reservedCount).toBe(0);
+  });
+
+  it("기간이 끝난 수강권은 양도할 수 없다 (§12-Q6)", async () => {
+    const { ctx, ticket } = await setup();
+    await MemberProduct.updateOne({ _id: ticket._id }, { $set: { status: "EXPIRED" } });
+    const to = await createMember(ctx, { name: "받는", ...blank });
+    expect(await codeOf(changeStatus(ctx, ticket._id, { action: "TRANSFER", toMemberId: id(to), reason: "" })))
+      .toBe("PRODUCT_NOT_ACTIVE");
+  });
+});
+
+describe("비밀번호 변경 후 이전 토큰 무효", () => {
+  it("재설정 전에 발급된 토큰은 인증에 실패한다", async () => {
+    const { authenticate } = await import("@/lib/auth");
+    const res = await signupAcademy({ academyName: "A", email: "tok@test.com", password: "password123" });
+    const ctx = await verifyToken(res.token);
+    const oldToken = await signToken({ ...ctx });
+    const req = (t: string) => new Request("http://x/api/me", { headers: { authorization: `Bearer ${t}` } });
+    await expect(authenticate(req(oldToken))).resolves.toBeTruthy();
+    const crypto = await import("node:crypto");
+    await User.updateOne({ email: "tok@test.com" }, {
+      $set: { resetTokenHash: crypto.createHash("sha256").update("t").digest("hex"), resetTokenExpiresAt: new Date(Date.now() + 60_000) },
+    });
+    await new Promise((r) => setTimeout(r, 2100));
+    await confirmPasswordReset({ token: "t", password: "newpassword1" });
+    expect(await codeOf(authenticate(req(oldToken)))).toBe("UNAUTHORIZED");
+    const fresh = await login({ email: "tok@test.com", password: "newpassword1" });
+    await expect(authenticate(req(fresh.token))).resolves.toBeTruthy();
+  });
+});

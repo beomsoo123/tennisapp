@@ -5,15 +5,15 @@ import type { AuthContext } from "../auth";
 import { config } from "../config";
 import { AppError } from "../errors";
 import { CourtSlot, Lesson, type LessonDoc, Member, MemberProduct } from "../models";
-import { addDays, addMinutes, DATE_RE, isValidDate, kstDate, kstTime, kstToUtc, TIME_RE } from "../time";
+import { addDays, addMinutes, isValidDate, kstDate, kstTime, kstToUtc, TIME_RE } from "../time";
 import { requireActiveCoach } from "./catalog";
 import {
   assertUsableOn,
   consume,
   isPausedOn,
-  pickProduct,
   release,
   reserve,
+  reserveAny,
   unconsume,
 } from "./memberProducts";
 
@@ -49,8 +49,8 @@ export const participantUpdateSchema = z.object({
 });
 
 export const lessonRangeSchema = z.object({
-  from: z.string().regex(DATE_RE),
-  to: z.string().regex(DATE_RE),
+  from: dateStr,
+  to: dateStr,
   includeCanceled: z.enum(["0", "1"]).optional(),
 });
 
@@ -128,14 +128,17 @@ async function bookParticipants(
   const booked: { memberId: Types.ObjectId; memberProductId: Types.ObjectId; consumed: boolean }[] = [];
   try {
     for (const p of people) {
-      const mpId =
-        p.memberProductId ??
-        (await pickProduct(academyId, p.memberId, date, { couponOnly: opts.couponOnly, past: opts.past }));
-      if (opts.couponOnly) {
-        const coupon = await MemberProduct.exists({ _id: mpId, type: "COUPON" });
-        if (!coupon) throw new AppError("FORBIDDEN", "정기형 레슨은 업체에서 등록합니다.");
+      let mpId: Types.ObjectId;
+      if (p.memberProductId) {
+        mpId = p.memberProductId;
+        if (opts.couponOnly) {
+          const coupon = await MemberProduct.exists({ _id: mpId, type: "COUPON" });
+          if (!coupon) throw new AppError("FORBIDDEN", "정기형 레슨은 업체에서 등록합니다.");
+        }
+        await reserve(academyId, mpId, p.memberId, date, { past: opts.past });
+      } else {
+        mpId = await reserveAny(academyId, p.memberId, date, { couponOnly: opts.couponOnly, past: opts.past });
       }
-      await reserve(academyId, mpId, p.memberId, date, { past: opts.past });
       const entry = { memberId: p.memberId, memberProductId: mpId, consumed: false };
       booked.push(entry);
       if (opts.past) {
@@ -294,6 +297,7 @@ export async function updateParticipant(
   lessonId: Types.ObjectId,
   pid: Types.ObjectId,
   input: z.infer<typeof participantUpdateSchema>,
+  now = new Date(),
 ) {
   const lesson = await Lesson.findOne({ _id: lessonId, academyId: ctx.academyId }).lean();
   const p = lesson?.participants.find((x) => x._id.equals(pid));
@@ -302,6 +306,12 @@ export async function updateParticipant(
   if (ctx.role === "MEMBER") {
     if (!p.memberId.equals(ctx.memberId!) || input.status !== "CANCELED") {
       throw new AppError("FORBIDDEN", "본인 예약 취소만 할 수 있습니다.");
+    }
+    // §3: 회원이 직접 다룰 수 있는 것은 쿠폰형 예약뿐이다. 이미 시작한 레슨은 업체가 처리한다.
+    const coupon = await MemberProduct.exists({ _id: p.memberProductId, type: "COUPON" });
+    if (!coupon) throw new AppError("FORBIDDEN", "정기형 레슨은 아카데미에 취소를 요청하세요.");
+    if (lesson.startAt.getTime() <= now.getTime()) {
+      throw new AppError("FORBIDDEN", "이미 시작한 레슨은 취소할 수 없습니다.");
     }
   }
   const current = p.status as ParticipantStatus;
@@ -371,6 +381,12 @@ export async function updateLesson(
   }
   if (input.memo !== undefined) lesson.memo = input.memo;
 
+  // 시간 이동·회원 추가 중 하나라도 실패하면 새로 잡은 슬롯과 예약을 되돌린다.
+  // 이전 슬롯은 저장이 끝난 뒤에만 지운다. 그래야 실패해도 원래 시간의 코트가 비지 않는다.
+  const insertedSlots: Date[] = [];
+  let staleSlots: Date[] = [];
+  let added: Awaited<ReturnType<typeof bookParticipants>> = [];
+  try {
   if (input.date || input.time) {
     const startAt = kstToUtc(input.date ?? kstDate(lesson.startAt), input.time ?? kstTime(lesson.startAt));
     if (startAt.getTime() !== lesson.startAt.getTime()) {
@@ -387,11 +403,10 @@ export async function updateLesson(
       const oldKeys = new Set(slotsOf(lesson.startAt, lesson.endAt).map((d) => d.getTime()));
       const next = slotsOf(startAt, endAt);
       const nextKeys = new Set(next.map((d) => d.getTime()));
-      await occupySlots(ctx.academyId, lessonId, next.filter((d) => !oldKeys.has(d.getTime())));
-      await CourtSlot.deleteMany({
-        lessonId,
-        slotStart: { $in: [...oldKeys].filter((k) => !nextKeys.has(k)).map((k) => new Date(k)) },
-      });
+      const fresh = next.filter((d) => !oldKeys.has(d.getTime()));
+      await occupySlots(ctx.academyId, lessonId, fresh);
+      insertedSlots.push(...fresh);
+      staleSlots = [...oldKeys].filter((k) => !nextKeys.has(k)).map((k) => new Date(k));
       lesson.startAt = startAt;
       lesson.endAt = endAt;
     }
@@ -406,7 +421,7 @@ export async function updateLesson(
         memberProductId: p.memberProductId ? oid(p.memberProductId) : undefined,
       }));
     await assertMembers(ctx.academyId, people.map((p) => p.memberId));
-    const added = await bookParticipants(ctx.academyId, kstDate(lesson.startAt), people, {
+    added = await bookParticipants(ctx.academyId, kstDate(lesson.startAt), people, {
       past: lesson.endAt.getTime() <= now.getTime(),
       couponOnly: false,
     });
@@ -414,13 +429,29 @@ export async function updateLesson(
   }
 
   await lesson.save();
+  } catch (err) {
+    for (const p of added) {
+      if (p.status === "COMPLETED") await unconsume(p.memberProductId);
+      else await release(p.memberProductId);
+    }
+    if (insertedSlots.length) await CourtSlot.deleteMany({ lessonId, slotStart: { $in: insertedSlots } });
+    throw err;
+  }
+  if (staleSlots.length) await CourtSlot.deleteMany({ lessonId, slotStart: { $in: staleSlots } });
   return getLesson(ctx, lessonId);
 }
 
 /** 양도·환불·휴회·회원 삭제 시 예정 레슨을 자동 취소한다 (BR-12, §12-Q4). */
 export async function cancelReservations(
   academyId: Types.ObjectId,
-  filter: { memberId?: Types.ObjectId; memberProductId?: Types.ObjectId; fromDate?: string; toDate?: string },
+  filter: {
+    memberId?: Types.ObjectId;
+    memberProductId?: Types.ObjectId;
+    fromDate?: string;
+    toDate?: string;
+    /** 이 시각 이후에 시작하는 레슨만 (예정 레슨) */
+    fromAt?: Date;
+  },
 ): Promise<number> {
   const match: Record<string, unknown> = { status: "RESERVED" };
   if (filter.memberId) match.memberId = filter.memberId;
@@ -431,6 +462,11 @@ export async function cancelReservations(
       ...(filter.fromDate ? { $gte: kstToUtc(filter.fromDate) } : {}),
       ...(filter.toDate ? { $lt: kstToUtc(addDays(filter.toDate, 1)) } : {}),
     };
+  }
+  if (filter.fromAt) {
+    const cur = (q.startAt as Record<string, Date> | undefined) ?? {};
+    const gte = cur.$gte && cur.$gte > filter.fromAt ? cur.$gte : filter.fromAt;
+    q.startAt = { ...cur, $gte: gte };
   }
   const lessons = await Lesson.find(q).lean();
   let count = 0;
@@ -449,8 +485,9 @@ export async function cancelReservations(
   return count;
 }
 
+/** 회원 삭제: 예정 레슨만 취소한다. 지난 레슨의 미처리 예약은 업체가 완료·노쇼로 정리할 수 있게 남긴다. */
 export const cancelReservationsForMember = (academyId: Types.ObjectId, memberId: Types.ObjectId) =>
-  cancelReservations(academyId, { memberId });
+  cancelReservations(academyId, { memberId, fromAt: new Date() });
 
 // ---------------------------------------------------------------------------
 // 조회

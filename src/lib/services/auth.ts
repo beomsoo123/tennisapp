@@ -131,17 +131,18 @@ export async function login(input: z.infer<typeof loginSchema>, now = new Date()
     "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.");
 
   if (!(await verifyPassword(input.password, user.passwordHash))) {
-    const failed = (user.failedLoginCount ?? 0) + 1;
-    const lock = failed >= config.loginMaxFailures;
-    await User.updateOne(
+    // 동시 요청에도 실패 횟수가 빠짐없이 쌓이도록 원자적으로 센다.
+    const after = await User.findOneAndUpdate(
       { _id: user._id },
-      {
-        $set: {
-          failedLoginCount: lock ? 0 : failed,
-          lockedUntil: lock ? new Date(now.getTime() + config.loginLockMinutes * 60_000) : null,
-        },
-      },
-    );
+      { $inc: { failedLoginCount: 1 } },
+      { returnDocument: "after", projection: { failedLoginCount: 1 } },
+    ).lean();
+    if ((after?.failedLoginCount ?? 0) >= config.loginMaxFailures) {
+      await User.updateOne(
+        { _id: user._id },
+        { $set: { failedLoginCount: 0, lockedUntil: new Date(now.getTime() + config.loginLockMinutes * 60_000) } },
+      );
+    }
     throw new AppError("INVALID_CREDENTIALS");
   }
 
@@ -192,6 +193,8 @@ export async function confirmPasswordReset(input: z.infer<typeof resetConfirmSch
         resetTokenExpiresAt: null,
         failedLoginCount: 0,
         lockedUntil: null,
+        // 이 시각 이전에 발급된 토큰은 모두 무효가 된다 (src/lib/auth.ts authenticate)
+        passwordChangedAt: new Date(),
       },
     },
   );
