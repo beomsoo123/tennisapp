@@ -5,7 +5,7 @@ import { CreateLessonModal, EventModal, LessonDetailModal } from "@/components/c
 import { MiniCalendar } from "@/components/calendar/mini";
 import { MonthView, rangeOf, TimeGrid, type View, weekStart } from "@/components/calendar/views";
 import { useSession } from "@/components/session";
-import { Button, cx, ErrorText } from "@/components/ui";
+import { Button, cx, ErrorText, SegmentedControl } from "@/components/ui";
 import { addDays, api, type CalEvent, type CalLesson, EVENT_CLASS, errorMessage, todayKst, TONE_CLASS, TONE_LABEL, type BlockTone } from "@/lib/client";
 
 const VIEW_LABEL: Record<View, string> = { month: "월", week: "주", day: "일" };
@@ -104,13 +104,8 @@ function CalendarInner() {
             📅 미니달력
           </button>
         </h1>
-        <div className="flex rounded-xl bg-zinc-200/70 p-1 text-sm">
-          {(["month", "week", "day"] as View[]).map((v) => (
-            <button key={v} onClick={() => setView(v)} className={cx("rounded-lg px-3.5 py-1.5 font-semibold transition", view === v ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500")}>
-              {VIEW_LABEL[v]}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl label="보기" size="sm" className="w-40" value={view} onChange={setView}
+          options={(["month", "week", "day"] as View[]).map((v) => ({ value: v, label: VIEW_LABEL[v] }))} />
         <Button onClick={() => setCreating({ date: view === "day" ? anchor : todayKst(), time: "10:00" })}>
           {isAcademy ? "+ 레슨" : "+ 예약"}
         </Button>

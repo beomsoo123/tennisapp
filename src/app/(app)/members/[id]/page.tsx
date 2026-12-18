@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, Select, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, SegmentedControl, Select, Tabs, Textarea } from "@/components/ui";
 import {
   api, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, todayKst, won, WEEKDAYS,
 } from "@/lib/client";
@@ -29,6 +29,7 @@ export default function MemberDetailPage() {
   const router = useRouter();
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [historyTab, setHistoryTab] = useState<"lessons" | "adjustments">("lessons");
   const [action, setAction] = useState<Action | null>(null);
   const [photoKey, setPhotoKey] = useState(0);
   const [showPhoto, setShowPhoto] = useState(false);
@@ -178,39 +179,45 @@ export default function MemberDetailPage() {
         )}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-2 font-semibold">레슨 이력</h2>
-          {d.lessons.length === 0 ? <Empty>레슨 기록이 없습니다.</Empty> : (
-            <ul className="divide-y divide-zinc-100 text-sm">
-              {d.lessons.map((l) => (
-                <li key={l._id} className="flex items-center gap-2 py-1.5">
-                  <span className="tabular-nums">{kstDate(l.startAt)} {kstTime(l.startAt)}</span>
-                  <span className="flex-1 truncate text-zinc-500">{l.coachName}{l.groupSize > 1 && ` · 단체 ${l.groupSize}명`}</span>
-                  <Badge tone={l.status === "COMPLETED" ? "green" : l.status === "NO_SHOW" ? "rose" : l.status === "CANCELED" ? "zinc" : "sky"}>
-                    {PARTICIPANT_LABEL[l.status]}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card>
-          <h2 className="mb-2 font-semibold">수동 조정 이력</h2>
-          {d.adjustments.length === 0 ? <Empty>조정 기록이 없습니다.</Empty> : (
-            <ul className="divide-y divide-zinc-100 text-sm">
-              {d.adjustments.map((a) => (
-                <li key={a._id} className="py-1.5">
-                  <span className="tabular-nums">{kstDate(a.createdAt)}</span>{" "}
-                  <b className={a.delta > 0 ? "text-rose-700" : "text-emerald-700"}>{a.delta > 0 ? `${a.delta}회 차감` : `${-a.delta}회 복구`}</b>
-                  <span className="text-zinc-500"> · {productNames.get(a.memberProductId)}</span>
-                  <p className="text-zinc-600">{a.reason}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+      <Card>
+        <Tabs label="이력" className="mb-2" value={historyTab} onChange={setHistoryTab}
+          tabs={[
+            { value: "lessons", label: "레슨 이력", count: d.lessons.length },
+            { value: "adjustments", label: "수동 조정 이력", count: d.adjustments.length },
+          ] as const} />
+        {historyTab === "lessons" ? (
+          <>
+            {d.lessons.length === 0 ? <Empty>레슨 기록이 없습니다.</Empty> : (
+              <ul className="divide-y divide-zinc-100 text-sm">
+                {d.lessons.map((l) => (
+                  <li key={l._id} className="flex items-center gap-2 py-3">
+                    <span className="tabular-nums">{kstDate(l.startAt)} {kstTime(l.startAt)}</span>
+                    <span className="flex-1 truncate text-zinc-500">{l.coachName}{l.groupSize > 1 && ` · 단체 ${l.groupSize}명`}</span>
+                    <Badge tone={l.status === "COMPLETED" ? "green" : l.status === "NO_SHOW" ? "rose" : l.status === "CANCELED" ? "zinc" : "sky"}>
+                      {PARTICIPANT_LABEL[l.status]}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <>
+            {d.adjustments.length === 0 ? <Empty>조정 기록이 없습니다.</Empty> : (
+              <ul className="divide-y divide-zinc-100 text-sm">
+                {d.adjustments.map((a) => (
+                  <li key={a._id} className="py-3">
+                    <span className="tabular-nums">{kstDate(a.createdAt)}</span>{" "}
+                    <b className={a.delta > 0 ? "text-rose-700" : "text-emerald-700"}>{a.delta > 0 ? `${a.delta}회 차감` : `${-a.delta}회 복구`}</b>
+                    <span className="text-zinc-500"> · {productNames.get(a.memberProductId)}</span>
+                    <p className="text-zinc-600">{a.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Card>
 
       {action && <ActionModal action={action} memberId={id} onClose={() => setAction(null)}
         onDone={async () => { setAction(null); await load(); }} />}
@@ -387,15 +394,12 @@ function ActionModal({ action, memberId, onClose, onDone }: {
         )}
         {action.kind === "adjust" && (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="구분">
-                <Select value={f.direction} onChange={set("direction")}>
-                  <option value="deduct">차감 (사용 횟수 +)</option>
-                  <option value="restore">복구 (사용 횟수 −)</option>
-                </Select>
-              </Field>
-              <Field label="횟수"><Input type="number" min={1} required value={f.delta} onChange={set("delta")} /></Field>
-            </div>
+            <Field label="구분" hint={f.direction === "restore" ? "사용 횟수를 줄여 잔여를 늘립니다." : "사용 횟수를 늘려 잔여를 줄입니다."}>
+              <SegmentedControl label="구분" value={f.direction === "restore" ? "restore" : "deduct"}
+                onChange={(direction) => setF({ ...f, direction })}
+                options={[{ value: "deduct", label: "차감" }, { value: "restore", label: "복구" }] as const} />
+            </Field>
+            <Field label="횟수"><Input type="number" min={1} required value={f.delta} onChange={set("delta")} /></Field>
             <Field label="사유 *"><Input required value={f.reason ?? ""} onChange={set("reason")} /></Field>
           </>
         )}

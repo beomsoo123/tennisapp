@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
-import { Badge, Button, Card, Empty, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, Empty, PageHeader, Tabs } from "@/components/ui";
 import { PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL } from "@/lib/client";
 
 export default function MyProductsPage() {
@@ -12,17 +12,28 @@ export default function MyProductsPage() {
   const active = products.filter((p) => p.status === "ACTIVE");
   const remaining = active.reduce((n, p) => n + p.remaining, 0);
   const available = active.reduce((n, p) => n + p.available, 0);
+  const [tab, setTab] = useState<"active" | "past">("active");
+  /** 사용 중이 아닌 것(소진·만료·양도·환불)은 "지난 수강권" 탭으로 모은다. */
+  const shown = tab === "active" ? active : products.filter((p) => p.status !== "ACTIVE");
   return (
     <>
       <PageHeader title={`${me.member?.name ?? ""}님의 수강권`} action={<Link href="/calendar"><Button>예약하기</Button></Link>} />
-      <Card className="mb-3 bg-emerald-700 text-white">
+      {/* Card는 흰 바탕이 기본이라 색 바탕 카드는 div로 직접 그린다. */}
+      <div className="rounded-3xl bg-emerald-600 p-5 text-white sm:p-6">
         <p className="text-sm opacity-80">잔여 횟수</p>
-        <p className="text-3xl font-bold tabular-nums">{remaining}회</p>
+        <p className="mt-1 text-[32px] font-bold leading-tight tracking-tight tabular-nums">{remaining}회</p>
         <p className="text-sm opacity-80">새로 예약 가능 {available}회</p>
-      </Card>
-      {products.length === 0 ? <Empty>수강권이 없습니다. 아카데미에 문의하세요.</Empty> : (
+      </div>
+      <Tabs label="수강권" className="mb-3 mt-6" value={tab} onChange={setTab}
+        tabs={[
+          { value: "active", label: "사용 중", count: active.length },
+          { value: "past", label: "지난 수강권", count: products.length - active.length },
+        ] as const} />
+      {shown.length === 0 ? (
+        <Empty>{tab === "active" ? "사용 중인 수강권이 없습니다. 아카데미에 문의하세요." : "지난 수강권이 없습니다."}</Empty>
+      ) : (
         <ul className="space-y-2">
-          {products.map((p) => (
+          {shown.map((p) => (
             <li key={p._id}>
               <Card>
                 <div className="flex flex-wrap items-center gap-2">

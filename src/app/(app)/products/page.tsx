@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, SegmentedControl } from "@/components/ui";
 import { api, errorMessage, PRODUCT_TYPE_LABEL, won } from "@/lib/client";
 
 interface Product { _id: string; name: string; type: string; totalCount: number; price: number; periodDays: number | null; validDays: number | null; status: string }
@@ -76,10 +76,9 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
       <form onSubmit={submit} className="space-y-3">
         <Field label="상품명"><Input required value={f.name} onChange={set("name")} placeholder="예: 레슨 10회권" /></Field>
         <Field label="종류" hint={f.type === "COUPON" ? "회원이 달력에서 직접 예약합니다." : "업체가 요일·시간을 정해 등록합니다."}>
-          <Select value={f.type} onChange={set("type")} disabled={Boolean(product)}>
-            <option value="COUPON">쿠폰형</option>
-            <option value="FIXED_SCHEDULE">정기형</option>
-          </Select>
+          <SegmentedControl label="종류" value={f.type} disabled={Boolean(product)}
+            onChange={(type) => setF({ ...f, type })}
+            options={[{ value: "COUPON", label: "쿠폰형" }, { value: "FIXED_SCHEDULE", label: "정기형" }] as const} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="총 횟수"><Input type="number" min={1} required value={f.totalCount} onChange={set("totalCount")} /></Field>

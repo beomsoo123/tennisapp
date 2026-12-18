@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, cx, ErrorText, Field, Input } from "@/components/ui";
+import { Button, ErrorText, Field, Input, SegmentedControl } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
 
 export default function SignupPage() {
@@ -38,14 +38,8 @@ export default function SignupPage() {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="grid grid-cols-2 rounded-xl bg-zinc-200/70 p-1 text-[15px] font-semibold">
-        {(["member", "academy"] as const).map((m) => (
-          <button key={m} type="button" onClick={() => setMode(m)}
-            className={cx("rounded-lg py-2 transition", mode === m ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500")}>
-            {m === "member" ? "회원 가입" : "업체 가입"}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="가입 종류" value={mode} onChange={setMode}
+        options={[{ value: "member", label: "회원 가입" }, { value: "academy", label: "업체 가입" }] as const} />
       {mode === "academy" ? (
         <Field label="업체(아카데미) 이름">
           <Input required value={form.academyName} onChange={set("academyName")} />
