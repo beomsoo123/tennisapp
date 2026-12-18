@@ -245,12 +245,14 @@ interface BlockDrag {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEvent, canDrag, onMove }: {
+export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEvent, canDrag, onMove, nowLine }: {
   days: string[]; lessons: CalLesson[]; events: CalEvent[];
   onPickSlot: (date: string, time: string) => void; onOpen: (l: CalLesson) => void; onOpenEvent: (e: CalEvent) => void;
   /** 이 레슨을 끌 수 있는지. 없으면 끌기를 끈다. */
   canDrag?: (l: CalLesson) => boolean;
   onMove?: (l: CalLesson, date: string, time: string) => void;
+  /** 지금 시각 빨간 선을 그릴지. 일 보기에서만 켠다. */
+  nowLine?: boolean;
 }) {
   const map = byDate(lessons);
   const today = todayKst();
@@ -345,7 +347,7 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
   }
 
   const nowMin = now === null ? null : kstMinutes(now);
-  const showNow = now !== null && nowMin! >= START_HOUR * 60 && nowMin! <= END_HOUR * 60;
+  const showNow = !!nowLine && now !== null && nowMin! >= START_HOUR * 60 && nowMin! <= END_HOUR * 60;
   const minToPx = (m: number) => ((m - START_HOUR * 60) / 60) * HOUR_PX;
   const dragging = preview?.lesson ?? null;
 

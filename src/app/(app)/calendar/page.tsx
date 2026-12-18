@@ -150,6 +150,7 @@ function CalendarInner() {
           onOpenEvent={openEvent}
           canDrag={canDrag}
           onMove={moveLesson}
+          nowLine={view === "day"}
           onPickSlot={(date, time) => setCreating({ date, time })}
         />
       )}
