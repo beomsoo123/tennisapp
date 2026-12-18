@@ -58,6 +58,25 @@ function CalendarInner() {
     return () => { alive = false; };
   }, [view, anchor, showCanceled, version]);
 
+  /** 업체 계정은 아직 아무도 완료·노쇼 처리되지 않은 레슨만 끌어서 옮길 수 있다 (서버도 같은 규칙으로 막는다). */
+  const canDrag = (l: CalLesson) => isAcademy && !l.busy && l.status !== "CANCELED"
+    && (l.participants ?? []).every((p) => p.status === "RESERVED" || p.status === "CANCELED");
+
+  /** 놓자마자 새 자리에 그리고, 서버가 거절하면 원래 자리로 되돌린 뒤 이유를 보여 준다. */
+  async function moveLesson(l: CalLesson, date: string, time: string) {
+    const startAt = new Date(`${date}T${time}:00+09:00`);
+    const endAt = new Date(startAt.getTime() + (new Date(l.endAt).getTime() - new Date(l.startAt).getTime()));
+    setLessons((ls) => ls.map((x) => (x._id === l._id ? { ...x, startAt: startAt.toISOString(), endAt: endAt.toISOString() } : x)));
+    try {
+      await api(`/api/lessons/${l._id}`, { method: "PATCH", json: { date, time } });
+      setError(null);
+    } catch (e) {
+      setError(`옮기지 못했습니다: ${errorMessage(e)}`);
+    } finally {
+      load();
+    }
+  }
+
   const openEvent = (event: CalEvent) => setEventOpen({ event, startDate: event.startDate, endDate: event.endDate });
 
   const tones: BlockTone[] = isAcademy ? ["reserved", "completed", "noshow", "paused", "canceled"] : ["mine", "completed", "noshow", "busy"];
@@ -130,13 +149,16 @@ function CalendarInner() {
           events={events}
           onOpen={setOpened}
           onOpenEvent={openEvent}
+          canDrag={canDrag}
+          onMove={moveLesson}
           onPickSlot={(date, time) => setCreating({ date, time })}
         />
       )}
       <p className="mt-2 text-xs text-zinc-500">
         {view === "month"
           ? <>날짜를 누르면 그날 일정으로 이동합니다.{isAcademy && " 날짜를 누른 채 끝날까지 끌면 종일 일정이 만들어집니다 (휴대폰은 길게 누른 뒤 끌기)."}</>
-          : <>빈 시간을 누르면 해당 시각으로 {isAcademy ? "레슨 등록" : "예약"} 화면이 열립니다.</>}
+          : <>빈 시간을 누르면 해당 시각으로 {isAcademy ? "레슨 등록" : "예약"} 화면이 열립니다.
+            {isAcademy && " 레슨 블록을 끌어 다른 날·시간에 놓으면 옮겨집니다 (30분 단위, 휴대폰은 길게 누른 뒤 끌기)."}</>}
       </p>
 
       {creating && (

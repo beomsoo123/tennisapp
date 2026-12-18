@@ -48,3 +48,38 @@ export function layoutBands<E extends DateRange>(events: E[], days: string[]): {
 
 /** 두 날짜를 앞뒤 순서로 정렬한다 (뒤에서 앞으로 끌어도 같은 일정이 된다). */
 export const ordered = (a: string, b: string): [string, string] => (a <= b ? [a, b] : [b, a]);
+
+export interface Timed { id: string; start: number; end: number }
+
+/**
+ * 시간이 겹치는 블록을 나란히 놓을 칸을 정한다. 서로 이어서 겹치는 블록 묶음마다 필요한 칸 수(cols)를 세고,
+ * 각 블록은 비어 있는 가장 왼쪽 칸(col)에 놓는다. 두 개가 겹치면 반씩, 세 개면 1/3씩 차지한다.
+ * 끝나는 시각과 다음 시작 시각이 같으면 겹치지 않는 것으로 본다.
+ */
+export function layoutColumns(items: Timed[]): Map<string, { col: number; cols: number }> {
+  const out = new Map<string, { col: number; cols: number }>();
+  const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end);
+  let group: { id: string; col: number }[] = [];
+  let colEnds: number[] = [];
+  let groupEnd = -Infinity;
+  const flush = () => {
+    for (const g of group) out.set(g.id, { col: g.col, cols: colEnds.length });
+    group = [];
+    colEnds = [];
+    groupEnd = -Infinity;
+  };
+  for (const it of sorted) {
+    if (it.start >= groupEnd) flush();
+    let col = colEnds.findIndex((end) => end <= it.start);
+    if (col === -1) col = colEnds.length;
+    colEnds[col] = it.end;
+    groupEnd = Math.max(groupEnd, it.end);
+    group.push({ id: it.id, col });
+  }
+  flush();
+  return out;
+}
+
+/** 분 단위 값을 step 분 단위로 반올림하고 [min, max] 안의 step 배수로 맞춘다. */
+export const snapMinutes = (m: number, step: number, min: number, max: number) =>
+  Math.min(Math.floor(max / step) * step, Math.max(Math.ceil(min / step) * step, Math.round(m / step) * step));

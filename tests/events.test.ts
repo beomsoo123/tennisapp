@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layoutBands } from "@/components/calendar/layout";
+import { layoutBands, layoutColumns, snapMinutes } from "@/components/calendar/layout";
 import { AppError } from "@/lib/errors";
 import {
   createEvent, deleteEvent, eventCreateSchema, eventUpdateSchema, listEvents, updateEvent,
@@ -39,6 +39,37 @@ describe("종일 일정 띠 배치", () => {
 
   it("기간 밖 일정은 빠진다", () => {
     expect(layoutBands([ev("x", "2027-01-10", "2027-01-11")], days).segments).toEqual([]);
+  });
+});
+
+describe("겹치는 시간 블록 나란히 놓기", () => {
+  const t = (id: string, start: number, end: number) => ({ id, start, end });
+
+  it("둘이 겹치면 반씩, 안 겹치는 블록은 한 칸 전체를 쓴다", () => {
+    const m = layoutColumns([t("a", 600, 640), t("b", 620, 660), t("c", 700, 740)]);
+    expect(Object.fromEntries(m)).toEqual({
+      a: { col: 0, cols: 2 }, b: { col: 1, cols: 2 }, c: { col: 0, cols: 1 },
+    });
+  });
+
+  it("셋이 이어서 겹치면 빈 왼쪽 칸을 다시 쓰고 묶음 전체가 같은 칸 수를 쓴다", () => {
+    // a와 b가 겹치고, c는 a가 끝난 뒤 시작해 b와만 겹친다 → c는 a의 칸(0)을 다시 쓴다.
+    const m = layoutColumns([t("a", 600, 640), t("b", 610, 700), t("c", 640, 680)]);
+    expect(Object.fromEntries(m)).toEqual({
+      a: { col: 0, cols: 2 }, b: { col: 1, cols: 2 }, c: { col: 0, cols: 2 },
+    });
+  });
+
+  it("끝과 시작이 맞닿으면 겹치지 않는다", () => {
+    const m = layoutColumns([t("a", 600, 640), t("b", 640, 680)]);
+    expect([m.get("a")!.cols, m.get("b")!.cols]).toEqual([1, 1]);
+  });
+
+  it("끌기 위치는 30분 단위로 붙고 시간표 밖으로 나가지 않는다", () => {
+    expect(snapMinutes(614, 30, 360, 1340)).toBe(600);
+    expect(snapMinutes(616, 30, 360, 1340)).toBe(630);
+    expect(snapMinutes(100, 30, 360, 1340)).toBe(360);
+    expect(snapMinutes(1400, 30, 360, 1340)).toBe(1320); // 22:20이 끝이어도 22:00에 붙는다
   });
 });
 
