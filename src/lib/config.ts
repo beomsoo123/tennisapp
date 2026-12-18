@@ -34,8 +34,11 @@ export const config = {
   appUrl: process.env.APP_URL ?? "http://localhost:3000",
   // 업로드 파일 경로는 실행 시점 값이므로 번들 추적에서 제외한다.
   storageDir: path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_DIR ?? "./storage"),
-  /** 레슨 길이(분). 명세 §4.8: 40분 고정, 값은 설정으로 둔다. */
-  lessonMinutes: num("LESSON_MINUTES", 40),
+  /** 레슨 길이(분). 명세 §4.8은 40분이었으나 20분으로 바꿨다. 값은 설정으로 둔다. */
+  lessonMinutes: num("LESSON_MINUTES", 20),
+  /** 레슨 가능 시간을 찾는 하루 범위 (KST "HH:mm"). 시작은 포함, 끝은 레슨이 끝나야 하는 시각. */
+  openTime: process.env.OPEN_TIME ?? "06:00",
+  closeTime: process.env.CLOSE_TIME ?? "23:00",
   /** 코트 점유 슬롯 단위(분). 레슨 시작 시각은 이 단위에 맞춰야 한다. */
   slotMinutes: 10,
   tokenTtlSeconds: 60 * 60 * 24 * 7,

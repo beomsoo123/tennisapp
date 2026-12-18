@@ -1,5 +1,6 @@
 /** 로그인한 사용자 정보. 회원 계정은 본인 수강권과 예약에 쓸 선생님 목록을 함께 받는다. */
 import type { AuthContext } from "../auth";
+import { config } from "../config";
 import { Academy, Coach, Member, User } from "../models";
 import { myProducts } from "./enrollments";
 
@@ -8,7 +9,11 @@ export async function getMe(ctx: AuthContext) {
     User.findById(ctx.userId, { email: 1, role: 1 }).lean(),
     Academy.findById(ctx.academyId, { name: 1 }).lean(),
   ]);
-  const base = { role: ctx.role, email: user?.email ?? "", academy: { _id: ctx.academyId, name: academy?.name ?? "" } };
+  const base = {
+    role: ctx.role, email: user?.email ?? "", academy: { _id: ctx.academyId, name: academy?.name ?? "" },
+    /** 화면 안내 문구(레슨 길이 등)에 쓰는 운영 설정 */
+    rules: { lessonMinutes: config.lessonMinutes, openTime: config.openTime, closeTime: config.closeTime },
+  };
   if (ctx.role === "ACADEMY") return base;
   const [member, products, coaches] = await Promise.all([
     Member.findById(ctx.memberId, { name: 1 }).lean(),

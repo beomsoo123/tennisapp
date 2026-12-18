@@ -125,11 +125,15 @@ describe("코트 겹침 (BR-6)", () => {
     const { ctx, coachId, member } = await setup();
     const m2 = await createMember(ctx, { name: "둘", phone: "", isMinor: false, skillLevel: "", goal: "", memo: "" });
     await couponFor(ctx, m2._id, 5);
-    await book(ctx, coachId, [id(member)], "2027-01-10", "10:00");
-    await expectCode(book(ctx, coachId, [id(m2)], "2027-01-10", "10:00"), "LESSON_OVERLAP");
-    await expectCode(book(ctx, coachId, [id(m2)], "2027-01-10", "10:30"), "LESSON_OVERLAP");
-    await expectCode(book(ctx, coachId, [id(m2)], "2027-01-10", "09:30"), "LESSON_OVERLAP");
-    await book(ctx, coachId, [id(m2)], "2027-01-10", "10:40");
+    // 레슨 길이(설정값)에 맞춰 시각을 계산한다: 10:00 시작 레슨과 겹치는 시각, 바로 이어지는 시각.
+    const at = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+    const start = 10 * 60;
+    const len = config.lessonMinutes;
+    await book(ctx, coachId, [id(member)], "2027-01-10", at(start));
+    await expectCode(book(ctx, coachId, [id(m2)], "2027-01-10", at(start)), "LESSON_OVERLAP");
+    await expectCode(book(ctx, coachId, [id(m2)], "2027-01-10", at(start + len - 10)), "LESSON_OVERLAP"); // 뒤쪽이 겹침
+    await expectCode(book(ctx, coachId, [id(m2)], "2027-01-10", at(start - len + 10)), "LESSON_OVERLAP"); // 앞쪽이 겹침
+    await book(ctx, coachId, [id(m2)], "2027-01-10", at(start + len)); // 끝나는 시각에 바로 시작
     // 실패한 시도가 예약 중 횟수나 슬롯을 남기지 않는다
     const p2 = await MemberProduct.findOne({ memberId: m2._id }).lean();
     expect(p2!.reservedCount).toBe(1);
@@ -152,7 +156,7 @@ describe("코트 겹침 (BR-6)", () => {
     await couponFor(ctx, m2._id, 5);
     const r = await Promise.allSettled([
       book(ctx, coachId, [id(member)], "2027-01-10", "10:00"),
-      book(ctx, coachId, [id(m2)], "2027-01-10", "10:20"),
+      book(ctx, coachId, [id(m2)], "2027-01-10", "10:10"), // 레슨 길이가 20분 이상이면 항상 겹친다
     ]);
     expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(await Lesson.countDocuments()).toBe(1);

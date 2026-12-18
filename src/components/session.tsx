@@ -11,6 +11,7 @@ export interface Me {
   role: "ACADEMY" | "MEMBER";
   email: string;
   academy: { _id: string; name: string };
+  rules: { lessonMinutes: number; openTime: string; closeTime: string };
   member?: { _id: string; name: string };
   products?: MyProduct[];
   coaches?: { _id: string; name: string }[];

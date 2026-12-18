@@ -2,6 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CreateLessonModal, EventModal, LessonDetailModal } from "@/components/calendar/modals";
+import { AvailabilityModal } from "@/components/calendar/availability";
 import { MiniCalendar } from "@/components/calendar/mini";
 import { MonthView, rangeOf, TimeGrid, type View, weekStart } from "@/components/calendar/views";
 import { useSession } from "@/components/session";
@@ -39,6 +40,8 @@ function CalendarInner() {
   const [creating, setCreating] = useState<{ date: string; time: string } | null>(null);
   const [opened, setOpened] = useState<CalLesson | null>(null);
   const [miniOpen, setMiniOpen] = useState(false);
+  /** 레슨 가능 시간 찾기 창 */
+  const [finding, setFinding] = useState(false);
   const [events, setEvents] = useState<CalEvent[]>([]);
   /** 새 종일 일정(기간만 있음) 또는 열어 본 기존 일정 */
   const [eventOpen, setEventOpen] = useState<{ event?: CalEvent; startDate: string; endDate: string } | null>(null);
@@ -107,12 +110,20 @@ function CalendarInner() {
               miniOpen ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-200 bg-white text-zinc-700")}>
             📅 미니달력
           </button>
+          <button type="button" onClick={() => setFinding(true)}
+            className="shrink-0 rounded-full border border-emerald-600 bg-white px-3 py-1 text-xs font-semibold tracking-normal text-emerald-700 lg:hidden">
+            가능 시간
+          </button>
         </h1>
         <SegmentedControl label="보기" size="sm" className="w-40" value={view} onChange={setView}
           options={(["month", "week", "day"] as View[]).map((v) => ({ value: v, label: VIEW_LABEL[v] }))} />
         <Button onClick={() => setCreating({ date: view === "day" ? anchor : todayKst(), time: "10:00" })}>
           {isAcademy ? "+ 레슨" : "+ 예약"}
         </Button>
+        {/* 넓은 화면은 버튼 줄에, 휴대폰은 제목 옆 작은 버튼으로 둔다 (휴대폰 버튼 줄이 넘치지 않게). */}
+        <span className="hidden lg:contents">
+          <Button variant="secondary" onClick={() => setFinding(true)}>가능 시간</Button>
+        </span>
         {isAcademy && (
           <Button variant="secondary" onClick={() => { const d = view === "day" ? anchor : todayKst(); setEventOpen({ startDate: d, endDate: d }); }}>
             + 종일
@@ -164,6 +175,10 @@ function CalendarInner() {
       {creating && (
         <CreateLessonModal key={`${creating.date}T${creating.time}`} initial={creating}
           onClose={() => setCreating(null)} onSaved={() => { setCreating(null); load(); }} />
+      )}
+      {finding && (
+        <AvailabilityModal onClose={() => setFinding(false)}
+          onPick={(date, time) => { setFinding(false); setCreating({ date, time }); }} />
       )}
       {eventOpen && (
         <EventModal key={eventOpen.event?._id ?? `${eventOpen.startDate}~${eventOpen.endDate}`}

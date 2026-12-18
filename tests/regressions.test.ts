@@ -1,4 +1,5 @@
 /** 코드 리뷰에서 확인된 결함의 회귀 테스트 */
+import { config } from "@/lib/config";
 import { Types } from "mongoose";
 import { describe, expect, it } from "vitest";
 import { type AuthContext, signToken, verifyToken } from "@/lib/auth";
@@ -40,7 +41,7 @@ describe("레슨 수정 실패 시 코트 슬롯 원상복구", () => {
       .toBe("NO_AVAILABLE_COUNT");
     const slots = await CourtSlot.find({ lessonId: l._id }).sort({ slotStart: 1 }).lean();
     expect(slots[0].slotStart.toISOString()).toBe("2027-01-10T01:00:00.000Z");
-    expect(slots).toHaveLength(4);
+    expect(slots).toHaveLength(config.lessonMinutes / config.slotMinutes);
     // 원래 시간은 여전히 막혀 있고, 15:00은 비어 있다
     const other = await createMember(ctx, { name: "다른", ...blank });
     await couponFor(ctx, other._id, 3);

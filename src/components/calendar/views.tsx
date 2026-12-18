@@ -225,7 +225,8 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
 
 const START_HOUR = 6;
 const END_HOUR = 23;
-const HOUR_PX = 60;
+/** 한 시간 높이(px). 20분 레슨 칸에 시각과 이름 두 줄이 들어가는 높이다. */
+const HOUR_PX = 108;
 /** 끌어서 옮길 때 붙는 간격(분) */
 const DRAG_STEP_MIN = 30;
 /** 마우스는 이만큼 움직여야 끌기로 본다. 그보다 적으면 그냥 누르기(상세 열기)다. */
@@ -426,7 +427,7 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
                           : cx(TONE_CLASS[toneOf(l)], past && "opacity-50"))}>
                       <p className="font-semibold tabular-nums">{kstTime(l.startAt)}</p>
                       <p className="truncate">{lessonTitle(l)}</p>
-                      {/* 40분 레슨 칸에는 두 줄만 들어가므로 선생님 이름은 칸이 넉넉할 때만 보인다. */}
+                      {/* 짧은 레슨 칸에는 두 줄만 들어가므로 선생님 이름은 칸이 넉넉할 때만 보인다. */}
                       {l.coach?.name && height >= 56 && <p className="truncate opacity-80">{l.coach.name}</p>}
                     </button>
                   );
