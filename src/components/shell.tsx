@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/components/session";
+import { ThemeToggle } from "@/components/theme";
 import { cx } from "@/components/ui";
 import { api } from "@/lib/client";
 
@@ -32,8 +33,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh pb-20 sm:pb-0 sm:pl-52">
       <aside className="fixed inset-y-0 left-0 hidden w-52 flex-col border-r border-zinc-200 bg-white p-4 sm:flex">
-        <p className="mb-1 text-xs text-zinc-500">{me.role === "ACADEMY" ? "업체 계정" : "회원"}</p>
-        <p className="mb-6 truncate font-bold">{me.academy.name}</p>
+        <div className="mb-6 flex items-start gap-1">
+          <div className="min-w-0 flex-1">
+            <p className="mb-1 text-xs text-zinc-500">{me.role === "ACADEMY" ? "업체 계정" : "회원"}</p>
+            <p className="truncate font-bold">{me.academy.name}</p>
+          </div>
+          <ThemeToggle className="-mr-1 -mt-1" />
+        </div>
         <nav className="flex flex-1 flex-col gap-1">
           {nav.map((n) => (
             <Link key={n.href} href={n.href}
@@ -54,6 +60,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-200 bg-white/90 px-4 py-3 backdrop-blur sm:hidden">
         <p className="truncate font-bold">{me.academy.name}</p>
         <div className="flex items-center gap-3 text-sm">
+          <ThemeToggle className="-my-1" />
           {me.role === "ACADEMY" && <Link href="/settings" className="text-zinc-600">알림</Link>}
           <button onClick={logout} className="text-zinc-600">로그아웃</button>
         </div>
