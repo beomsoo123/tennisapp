@@ -1,11 +1,12 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { CreateLessonModal, LessonDetailModal } from "@/components/calendar/modals";
+import { CreateLessonModal, EventModal, LessonDetailModal } from "@/components/calendar/modals";
+import { MiniCalendar } from "@/components/calendar/mini";
 import { MonthView, rangeOf, TimeGrid, type View, weekStart } from "@/components/calendar/views";
 import { useSession } from "@/components/session";
 import { Button, cx, ErrorText } from "@/components/ui";
-import { addDays, api, type CalLesson, errorMessage, todayKst, TONE_CLASS, TONE_LABEL, type BlockTone } from "@/lib/client";
+import { addDays, api, type CalEvent, type CalLesson, EVENT_CLASS, errorMessage, todayKst, TONE_CLASS, TONE_LABEL, type BlockTone } from "@/lib/client";
 
 const VIEW_LABEL: Record<View, string> = { month: "월", week: "주", day: "일" };
 
@@ -36,6 +37,10 @@ function CalendarInner() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ date: string; time: string } | null>(null);
   const [opened, setOpened] = useState<CalLesson | null>(null);
+  const [miniOpen, setMiniOpen] = useState(false);
+  const [events, setEvents] = useState<CalEvent[]>([]);
+  /** 새 종일 일정(기간만 있음) 또는 열어 본 기존 일정 */
+  const [eventOpen, setEventOpen] = useState<{ event?: CalEvent; startDate: string; endDate: string } | null>(null);
   const isAcademy = me.role === "ACADEMY";
 
   const [version, setVersion] = useState(0);
@@ -44,23 +49,38 @@ function CalendarInner() {
   useEffect(() => {
     const { from, to } = rangeOf(view, anchor);
     let alive = true;
-    api<CalLesson[]>(`/api/lessons?from=${from}&to=${to}${showCanceled ? "&includeCanceled=1" : ""}`)
-      .then((ls) => { if (alive) { setLessons(ls); setError(null); } })
+    Promise.all([
+      api<CalLesson[]>(`/api/lessons?from=${from}&to=${to}${showCanceled ? "&includeCanceled=1" : ""}`),
+      api<CalEvent[]>(`/api/events?from=${from}&to=${to}`),
+    ])
+      .then(([ls, es]) => { if (alive) { setLessons(ls); setEvents(es); setError(null); } })
       .catch((e) => alive && setError(errorMessage(e)));
     return () => { alive = false; };
   }, [view, anchor, showCanceled, version]);
 
+  const openEvent = (event: CalEvent) => setEventOpen({ event, startDate: event.startDate, endDate: event.endDate });
+
   const tones: BlockTone[] = isAcademy ? ["reserved", "completed", "noshow", "paused", "canceled"] : ["mine", "completed", "noshow", "busy"];
 
   return (
-    <>
+    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-4">
+      {/* 넓은 화면은 왼쪽에 늘 두고, 좁은 화면은 제목 옆 버튼으로 펼친다. */}
+      <aside className="hidden lg:sticky lg:top-4 lg:block">
+        <MiniCalendar selected={anchor} onPick={setAnchor} />
+      </aside>
+      <div className="min-w-0">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
           <Button variant="secondary" className="px-2.5" onClick={() => setAnchor(shift(view, anchor, -1))} aria-label="이전">‹</Button>
           <Button variant="secondary" onClick={() => setAnchor(todayKst())}>오늘</Button>
           <Button variant="secondary" className="px-2.5" onClick={() => setAnchor(shift(view, anchor, 1))} aria-label="다음">›</Button>
         </div>
-        <h1 className="flex-1 text-lg font-bold">{title(view, anchor)}</h1>
+        <h1 className="flex-1 text-lg font-bold">
+          <button type="button" onClick={() => setMiniOpen(!miniOpen)} aria-expanded={miniOpen}
+            className="rounded-lg px-1 hover:bg-zinc-100 lg:pointer-events-none lg:px-0">
+            {title(view, anchor)}<span className="ml-1 text-sm text-zinc-400 lg:hidden">{miniOpen ? "▴" : "▾"}</span>
+          </button>
+        </h1>
         <div className="flex rounded-lg bg-zinc-200 p-1 text-sm">
           {(["month", "week", "day"] as View[]).map((v) => (
             <button key={v} onClick={() => setView(v)} className={cx("rounded-md px-3 py-1", view === v ? "bg-white font-semibold shadow-sm" : "text-zinc-600")}>
@@ -71,10 +91,22 @@ function CalendarInner() {
         <Button onClick={() => setCreating({ date: view === "day" ? anchor : todayKst(), time: "10:00" })}>
           {isAcademy ? "+ 레슨" : "+ 예약"}
         </Button>
+        {isAcademy && (
+          <Button variant="secondary" onClick={() => { const d = view === "day" ? anchor : todayKst(); setEventOpen({ startDate: d, endDate: d }); }}>
+            + 종일
+          </Button>
+        )}
       </div>
+
+      {miniOpen && (
+        <div className="mb-3 max-w-xs lg:hidden">
+          <MiniCalendar selected={anchor} onPick={(d) => { setAnchor(d); setMiniOpen(false); }} />
+        </div>
+      )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
         {tones.map((t) => <span key={t} className={cx("rounded border-l-4 px-2 py-0.5", TONE_CLASS[t])}>{TONE_LABEL[t]}</span>)}
+        <span className={cx("rounded px-2 py-0.5", EVENT_CLASS)}>종일 일정</span>
         {isAcademy && (
           <label className="ml-auto flex items-center gap-1 text-zinc-600">
             <input type="checkbox" checked={showCanceled} onChange={(e) => setShowCanceled(e.target.checked)} /> 취소된 레슨 보기
@@ -84,24 +116,37 @@ function CalendarInner() {
       <ErrorText error={error} />
 
       {view === "month" ? (
-        <MonthView anchor={anchor} lessons={lessons} onOpen={setOpened}
-          onPickDay={(d) => { setAnchor(d); setView("day"); }} />
+        <MonthView anchor={anchor} lessons={lessons} events={events} onOpen={setOpened} onOpenEvent={openEvent}
+          onPickDay={(d) => { setAnchor(d); setView("day"); }}
+          onCreateRange={isAcademy ? (startDate, endDate) => setEventOpen({ startDate, endDate }) : undefined} />
       ) : (
         <TimeGrid
           days={view === "day" ? [anchor] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i))}
           lessons={lessons}
+          events={events}
           onOpen={setOpened}
+          onOpenEvent={openEvent}
           onPickSlot={(date, time) => setCreating({ date, time })}
         />
       )}
-      <p className="mt-2 text-xs text-zinc-500">빈 시간을 누르면 해당 시각으로 {isAcademy ? "레슨 등록" : "예약"} 화면이 열립니다.</p>
+      <p className="mt-2 text-xs text-zinc-500">
+        {view === "month"
+          ? <>날짜를 누르면 그날 일정으로 이동합니다.{isAcademy && " 날짜를 누른 채 끝날까지 끌면 종일 일정이 만들어집니다 (휴대폰은 길게 누른 뒤 끌기)."}</>
+          : <>빈 시간을 누르면 해당 시각으로 {isAcademy ? "레슨 등록" : "예약"} 화면이 열립니다.</>}
+      </p>
 
       {creating && (
         <CreateLessonModal key={`${creating.date}T${creating.time}`} initial={creating}
           onClose={() => setCreating(null)} onSaved={() => { setCreating(null); load(); }} />
       )}
+      {eventOpen && (
+        <EventModal key={eventOpen.event?._id ?? `${eventOpen.startDate}~${eventOpen.endDate}`}
+          event={eventOpen.event} initial={eventOpen}
+          onClose={() => setEventOpen(null)} onSaved={() => { setEventOpen(null); load(); }} />
+      )}
       {opened && <LessonDetailModal key={opened._id} lesson={opened} onClose={() => setOpened(null)} onChanged={load} />}
-    </>
+      </div>
+    </div>
   );
 }
 
