@@ -227,6 +227,20 @@ lessonSchema.index({ academyId: 1, startAt: 1 });
 lessonSchema.index({ "participants.memberProductId": 1, "participants.status": 1 });
 lessonSchema.index({ "participants.memberId": 1, startAt: -1 });
 
+// calendar_events: 종일 일정 (휴무일, 대회 등). 날짜는 KST "YYYY-MM-DD", endDate는 마지막 날을 포함한다.
+const calendarEventSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true },
+    title: { type: String, required: true, trim: true },
+    startDate: { type: String, required: true },
+    endDate: { type: String, required: true },
+    memo: { type: String, default: "" },
+    createdBy: { type: ObjectId, required: true },
+  },
+  ts,
+);
+calendarEventSchema.index({ academyId: 1, startDate: 1 });
+
 // court_slots
 const courtSlotSchema = new Schema({
   academyId: { type: ObjectId, required: true },
@@ -244,6 +258,7 @@ export type MemberProductDoc = InferSchemaType<typeof memberProductSchema> & {
   _id: Types.ObjectId;
 };
 export type LessonDoc = InferSchemaType<typeof lessonSchema> & { _id: Types.ObjectId };
+export type CalendarEventDoc = InferSchemaType<typeof calendarEventSchema> & { _id: Types.ObjectId };
 export type NotificationSettings = InferSchemaType<typeof notificationSettingsSchema>;
 
 export const Academy = model("Academy", academySchema);
@@ -256,6 +271,7 @@ export const MemberProduct = model("MemberProduct", memberProductSchema);
 export const CountAdjustment = model("CountAdjustment", countAdjustmentSchema);
 export const Lesson = model("Lesson", lessonSchema);
 export const CourtSlot = model("CourtSlot", courtSlotSchema);
+export const CalendarEvent = model("CalendarEvent", calendarEventSchema);
 
 export const allModels: Model<unknown>[] = [
   Academy,
@@ -268,4 +284,5 @@ export const allModels: Model<unknown>[] = [
   CountAdjustment,
   Lesson,
   CourtSlot,
+  CalendarEvent,
 ] as unknown as Model<unknown>[];

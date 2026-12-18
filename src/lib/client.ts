@@ -99,3 +99,7 @@ export function lessonTitle(l: CalLesson): string {
   if (live.length === 0) return "(참여자 없음)";
   return live.length === 1 ? live[0].memberName : `단체 ${live.length}명`;
 }
+
+/** 종일 일정. 날짜는 KST "YYYY-MM-DD", endDate는 마지막 날을 포함한다. */
+export interface CalEvent { _id: string; title: string; startDate: string; endDate: string; memo?: string }
+export const EVENT_CLASS = "bg-violet-500 text-white hover:bg-violet-600";

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
 import { Badge, Button, cx, ErrorText, Field, Input, Modal, Select, Textarea } from "@/components/ui";
 import {
-  api, type CalLesson, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, WEEKDAYS, weekday,
+  api, type CalEvent, type CalLesson, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, WEEKDAYS, weekday,
 } from "@/lib/client";
 
 interface MemberRow { _id: string; name: string; phone: string; remaining: number; available: number; paused: boolean }
@@ -263,6 +263,97 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
         )}
         <ErrorText error={error} />
       </div>
+    </Modal>
+  );
+}
+
+/**
+ * 종일 일정 만들기·보기·고치기. event가 있으면 기존 일정, 없으면 initial 기간으로 새로 만든다.
+ * 회원 계정은 내용만 본다. 열 때마다 key로 새로 마운트된다.
+ */
+export function EventModal({ event, initial, onClose, onSaved }: {
+  event?: CalEvent; initial?: { startDate: string; endDate: string }; onClose: () => void; onSaved: () => void;
+}) {
+  const { me } = useSession();
+  const canEdit = me.role === "ACADEMY";
+  const [form, setForm] = useState({
+    title: event?.title ?? "",
+    startDate: event?.startDate ?? initial?.startDate ?? "",
+    endDate: event?.endDate ?? initial?.endDate ?? "",
+    memo: event?.memo ?? "",
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const range = (s: string, e: string) => {
+    const days = Math.round((Date.parse(`${e}T00:00:00Z`) - Date.parse(`${s}T00:00:00Z`)) / 86_400_000) + 1;
+    const label = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 (${WEEKDAYS[weekday(d)]})`;
+    return s === e ? `${label(s)} 하루 종일` : `${label(s)} – ${label(e)} · ${days}일`;
+  };
+
+  if (!canEdit && event) {
+    return (
+      <Modal open onClose={onClose} title="종일 일정">
+        <div className="space-y-2 rounded-lg bg-zinc-50 p-3 text-sm">
+          <p className="font-semibold">{event.title}</p>
+          <p className="text-zinc-600">{range(event.startDate, event.endDate)}</p>
+          {event.memo && <p className="whitespace-pre-wrap text-zinc-600">{event.memo}</p>}
+        </div>
+      </Modal>
+    );
+  }
+
+  const valid = form.startDate && form.endDate && form.startDate <= form.endDate;
+  return (
+    <Modal open onClose={onClose} title={event ? "종일 일정 수정" : "종일 일정 추가"}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        run(() => event
+          ? api(`/api/events/${event._id}`, { method: "PATCH", json: form })
+          : api("/api/events", { method: "POST", json: form }));
+      }}>
+        <Field label="제목">
+          <Input required autoFocus maxLength={100} placeholder="예: 휴무일, 동계 대회" value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="시작일">
+            <Input type="date" required value={form.startDate}
+              onChange={(e) => setForm({ ...form, startDate: e.target.value, endDate: form.endDate < e.target.value ? e.target.value : form.endDate })} />
+          </Field>
+          <Field label="끝나는 날">
+            <Input type="date" required min={form.startDate} value={form.endDate}
+              onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
+          </Field>
+        </div>
+        {valid && <p className="text-xs text-zinc-500">{range(form.startDate, form.endDate)}</p>}
+        <Field label="메모"><Textarea value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} /></Field>
+        <ErrorText error={error} />
+        <div className="flex items-center gap-2 pt-1">
+          {event && (
+            <Button type="button" variant="danger" disabled={busy}
+              onClick={() => confirm("이 일정을 삭제할까요?") && run(() => api(`/api/events/${event._id}`, { method: "DELETE" }))}>
+              삭제
+            </Button>
+          )}
+          <div className="flex-1" />
+          <Button type="button" variant="secondary" onClick={onClose}>닫기</Button>
+          <Button type="submit" disabled={busy || !valid}>{busy ? "저장 중…" : "저장"}</Button>
+        </div>
+      </form>
     </Modal>
   );
 }
