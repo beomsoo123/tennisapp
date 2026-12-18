@@ -75,10 +75,14 @@ function CalendarInner() {
           <Button variant="secondary" onClick={() => setAnchor(todayKst())}>오늘</Button>
           <Button variant="secondary" className="px-2.5" onClick={() => setAnchor(shift(view, anchor, 1))} aria-label="다음">›</Button>
         </div>
-        <h1 className="flex-1 text-lg font-bold">
+        <h1 className="flex flex-1 items-center gap-2 text-lg font-bold">
+          {/* 좁은 화면에서는 기간 글자 대신 미니 달력 버튼만 둔다. */}
+          <span className="hidden lg:inline">{title(view, anchor)}</span>
           <button type="button" onClick={() => setMiniOpen(!miniOpen)} aria-expanded={miniOpen}
-            className="rounded-lg px-1 hover:bg-zinc-100 lg:pointer-events-none lg:px-0">
-            {title(view, anchor)}<span className="ml-1 text-sm text-zinc-400 lg:hidden">{miniOpen ? "▴" : "▾"}</span>
+            aria-label={`미니 달력 열기 (${title(view, anchor)})`}
+            className={cx("rounded-full border px-3 py-1 text-xs font-medium lg:hidden",
+              miniOpen ? "border-emerald-700 bg-emerald-700 text-white" : "border-zinc-300 bg-white text-zinc-700")}>
+            📅 미니달력
           </button>
         </h1>
         <div className="flex rounded-lg bg-zinc-200 p-1 text-sm">
