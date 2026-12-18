@@ -7,6 +7,7 @@ import { CountAdjustment, CourtSlot, Lesson, Member, MemberProduct, Product } fr
 import { addDays, isValidDate, kstToUtc, kstWeekday, TIME_RE, todayKst } from "../time";
 import { requireActiveCoach } from "./catalog";
 import { cancelReservations, createLessonAt } from "./lessons";
+import { ticketMinutes } from "./lessonLength";
 import { availableCount, isPausedOn, refreshExpired, remainingCount, syncExhausted } from "./memberProducts";
 
 const objectId = z.string().refine((v) => Types.ObjectId.isValid(v), "잘못된 ID입니다.");
@@ -125,6 +126,7 @@ export async function enroll(
     productName: product.name,
     type: product.type,
     totalCount: product.totalCount,
+    lessonMinutes: ticketMinutes(product),
     paidAt: input.paidAt,
     paymentMethod: input.paymentMethod,
     pricePaid: input.pricePaid ?? product.price,
@@ -241,6 +243,7 @@ export async function changeStatus(
           productName: fresh.productName,
           type: fresh.type,
           totalCount: remaining,
+          lessonMinutes: ticketMinutes(fresh),
           paidAt: todayKst(now),
           paymentMethod: "양도",
           pricePaid: 0,
@@ -324,6 +327,7 @@ export async function myProducts(ctx: AuthContext) {
     type: p.type,
     status: p.status,
     totalCount: p.totalCount,
+    lessonMinutes: ticketMinutes(p),
     usedCount: p.usedCount,
     reservedCount: p.reservedCount,
     remaining: remainingCount(p),

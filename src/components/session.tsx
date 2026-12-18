@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useState } from "react";
 import { api } from "@/lib/client";
 
 export interface MyProduct {
-  _id: string; productName: string; type: string; status: string; totalCount: number; usedCount: number;
+  _id: string; productName: string; type: string; status: string; totalCount: number; usedCount: number; lessonMinutes: number;
   reservedCount: number; remaining: number; available: number; startsOn: string; endsOn: string | null; pausedNow: boolean;
   pauses: { startDate: string; endDate: string }[];
 }
@@ -11,7 +11,7 @@ export interface Me {
   role: "ACADEMY" | "MEMBER";
   email: string;
   academy: { _id: string; name: string };
-  rules: { lessonMinutes: number; openTime: string; closeTime: string };
+  rules: { lessonMinutes: number; lessonLengths: number[]; openTime: string; closeTime: string };
   member?: { _id: string; name: string };
   products?: MyProduct[];
   coaches?: { _id: string; name: string }[];

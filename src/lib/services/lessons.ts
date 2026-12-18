@@ -7,10 +7,12 @@ import { AppError } from "../errors";
 import { CourtSlot, Lesson, type LessonDoc, Member, MemberProduct } from "../models";
 import { addDays, addMinutes, isValidDate, kstDate, kstTime, kstToUtc, TIME_RE } from "../time";
 import { requireActiveCoach } from "./catalog";
+import { groupMinutes, ticketMinutes } from "./lessonLength";
 import {
   assertUsableOn,
   consume,
   isPausedOn,
+  pickTicket,
   release,
   reserve,
   reserveAny,
@@ -164,6 +166,26 @@ async function bookParticipants(
   }));
 }
 
+/**
+ * 레슨 길이 = 참여자들이 쓸 수강권 중 가장 긴 길이.
+ * 수강권을 정하지 않은 참여자는 예약 때 고를 수강권(pickTicket)으로 미리 본다.
+ * 쓸 수강권이 없으면 기본 길이로 두고, 실제 예약 단계에서 "잔여 없음"으로 거절된다.
+ */
+async function lessonMinutesFor(
+  academyId: Types.ObjectId,
+  date: string,
+  people: NewParticipant[],
+  opts: { past: boolean; couponOnly: boolean },
+): Promise<number> {
+  const lengths = await Promise.all(people.map(async (p) => {
+    const ticket = p.memberProductId
+      ? await MemberProduct.findOne({ _id: p.memberProductId, academyId }, { lessonMinutes: 1 }).lean()
+      : await pickTicket(academyId, p.memberId, date, opts);
+    return ticket ? ticketMinutes(ticket) : config.lessonMinutes;
+  }));
+  return groupMinutes(lengths);
+}
+
 export async function createLessonAt(
   academyId: Types.ObjectId,
   createdBy: Types.ObjectId,
@@ -173,8 +195,6 @@ export async function createLessonAt(
   const now = opts.now ?? new Date();
   const { startAt } = input;
   assertOnGrid(startAt);
-  const endAt = addMinutes(startAt, config.lessonMinutes);
-  const past = endAt.getTime() <= now.getTime();
   if (opts.memberBooking && startAt.getTime() <= now.getTime()) {
     throw new AppError("VALIDATION_ERROR", "지난 시간은 예약할 수 없습니다.");
   }
@@ -189,17 +209,22 @@ export async function createLessonAt(
   await requireActiveCoach(academyId, input.coachId);
   await assertMembers(academyId, people.map((p) => p.memberId));
 
+  // 길이를 알아야 끝 시각과 "지난 레슨인지"가 정해진다. 수강권을 미리 볼 때는 가장 짧은 길이로
+  // 지난 레슨일 수 있는지 판단해, 지난 레슨에 쓸 수 있는 만료 수강권도 후보에 넣는다.
+  const date = kstDate(startAt);
+  const couponOnly = Boolean(opts.memberBooking);
+  const maybePast = addMinutes(startAt, Math.min(...config.lessonLengths)).getTime() <= now.getTime();
+  const minutes = await lessonMinutesFor(academyId, date, people, { past: maybePast, couponOnly });
+  const endAt = addMinutes(startAt, minutes);
+  const past = endAt.getTime() <= now.getTime();
+
   const lessonId = new Types.ObjectId();
   const slots = slotsOf(startAt, endAt);
   await occupySlots(academyId, lessonId, slots);
 
-  const date = kstDate(startAt);
   let participants;
   try {
-    participants = await bookParticipants(academyId, date, people, {
-      past,
-      couponOnly: Boolean(opts.memberBooking),
-    });
+    participants = await bookParticipants(academyId, date, people, { past, couponOnly });
   } catch (err) {
     await CourtSlot.deleteMany({ lessonId });
     throw err;
@@ -394,7 +419,8 @@ export async function updateLesson(
         throw new AppError("INVALID_STATE", "차감된 참여자가 있는 레슨은 시간을 옮길 수 없습니다.");
       }
       assertOnGrid(startAt);
-      const endAt = addMinutes(startAt, config.lessonMinutes);
+      // 옮겨도 레슨 길이는 그대로다 (수강권마다 길이가 다를 수 있다).
+      const endAt = addMinutes(startAt, (lesson.endAt.getTime() - lesson.startAt.getTime()) / 60_000);
       if (endAt.getTime() <= now.getTime()) {
         throw new AppError("VALIDATION_ERROR", "예약된 레슨을 지난 시간으로 옮길 수 없습니다.");
       }

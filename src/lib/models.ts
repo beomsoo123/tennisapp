@@ -105,6 +105,8 @@ const productSchema = new Schema(
     name: { type: String, required: true, trim: true },
     type: { type: String, enum: ["COUPON", "FIXED_SCHEDULE"], required: true },
     totalCount: { type: Number, required: true, min: 1 },
+    /** 레슨 길이(분). null이면 기본 길이 (services/lessonLength.ts) */
+    lessonMinutes: { type: Number, default: null },
     price: { type: Number, required: true, min: 0 },
     periodDays: { type: Number, default: null },
     validDays: { type: Number, default: null },
@@ -162,6 +164,8 @@ const memberProductSchema = new Schema(
     productName: { type: String, required: true },
     type: { type: String, enum: ["COUPON", "FIXED_SCHEDULE"], required: true },
     totalCount: { type: Number, required: true, min: 1 },
+    /** 결제 당시 상품의 레슨 길이(분) 스냅샷. null이면 기본 길이 */
+    lessonMinutes: { type: Number, default: null },
     usedCount: { type: Number, default: 0, min: 0 },
     reservedCount: { type: Number, default: 0, min: 0 },
     status: { type: String, enum: MEMBER_PRODUCT_STATUSES, default: "ACTIVE" },

@@ -84,6 +84,18 @@ function CalendarInner() {
     }
   }
 
+  /**
+   * 가능 시간을 찾을 레슨 길이. 업체는 모든 길이 중에서 고르고, 회원은 자기 쿠폰 길이만 고른다.
+   * 회원 기본값은 예약 때 먼저 쓰일 쿠폰(결제일이 가장 빠른 것)의 길이다. me.products는 결제일 최신순이다.
+   */
+  const myCoupons = (me.products ?? []).filter((p) => p.type === "COUPON" && p.status === "ACTIVE" && p.available > 0);
+  const availabilityLengths = isAcademy || myCoupons.length === 0
+    ? { lengths: me.rules.lessonLengths, defaultMinutes: me.rules.lessonMinutes }
+    : {
+      lengths: [...new Set(myCoupons.map((p) => p.lessonMinutes))].sort((a, b) => a - b),
+      defaultMinutes: myCoupons[myCoupons.length - 1].lessonMinutes,
+    };
+
   const openEvent = (event: CalEvent) => setEventOpen({ event, startDate: event.startDate, endDate: event.endDate });
 
   const tones: BlockTone[] = isAcademy ? ["reserved", "completed", "noshow", "paused", "canceled"] : ["mine", "completed", "noshow", "busy"];
@@ -177,7 +189,7 @@ function CalendarInner() {
           onClose={() => setCreating(null)} onSaved={() => { setCreating(null); load(); }} />
       )}
       {finding && (
-        <AvailabilityModal onClose={() => setFinding(false)}
+        <AvailabilityModal {...availabilityLengths} onClose={() => setFinding(false)}
           onPick={(date, time) => { setFinding(false); setCreating({ date, time }); }} />
       )}
       {eventOpen && (

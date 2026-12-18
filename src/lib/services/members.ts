@@ -1,4 +1,5 @@
 /** 회원 관리 (§4.3), 가입 코드 (FR-A9), 신분확인 사진 (BR-14, BR-16) */
+import { ticketMinutes } from "./lessonLength";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -146,6 +147,7 @@ export async function getMemberDetail(ctx: AuthContext, id: Types.ObjectId) {
     member: { ...rest, hasPhoto: Boolean(idPhotoPath), hasAccount: Boolean(member.userId) },
     products: products.map((p) => ({
       ...p,
+      lessonMinutes: ticketMinutes(p),
       remaining: remainingCount(p),
       available: availableCount(p),
       pausedNow: isPausedOn(p, today),

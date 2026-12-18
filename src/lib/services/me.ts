@@ -12,7 +12,10 @@ export async function getMe(ctx: AuthContext) {
   const base = {
     role: ctx.role, email: user?.email ?? "", academy: { _id: ctx.academyId, name: academy?.name ?? "" },
     /** 화면 안내 문구(레슨 길이 등)에 쓰는 운영 설정 */
-    rules: { lessonMinutes: config.lessonMinutes, openTime: config.openTime, closeTime: config.closeTime },
+    rules: {
+      lessonMinutes: config.lessonMinutes, lessonLengths: config.lessonLengths,
+      openTime: config.openTime, closeTime: config.closeTime,
+    },
   };
   if (ctx.role === "ACADEMY") return base;
   const [member, products, coaches] = await Promise.all([

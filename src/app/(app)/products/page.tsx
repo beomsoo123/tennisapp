@@ -1,13 +1,15 @@
 "use client";
+import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, RangeSlider, SegmentedControl, Stepper } from "@/components/ui";
 import { api, errorMessage, PRODUCT_TYPE_LABEL, won } from "@/lib/client";
 
-interface Product { _id: string; name: string; type: string; totalCount: number; price: number; periodDays: number | null; validDays: number | null; status: string }
+interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; periodDays: number | null; validDays: number | null; status: string }
 
 export default function ProductsPage() {
   const toast = useToast();
+  const { me } = useSession();
   const [items, setItems] = useState<Product[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
@@ -26,7 +28,7 @@ export default function ProductsPage() {
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{p.name}</p>
                   <p className="text-sm text-zinc-500">
-                    {p.totalCount}회 · {won(p.price)} ·{" "}
+                    {p.totalCount}회 · {p.lessonMinutes ?? me.rules.lessonMinutes}분 레슨 · {won(p.price)} ·{" "}
                     {p.type === "FIXED_SCHEDULE" ? `기간 ${p.periodDays}일` : p.validDays ? `유효 ${p.validDays}일` : "기간 없음"}
                   </p>
                 </div>
@@ -60,6 +62,9 @@ function daysLabel(n: number) {
 
 function ProductModal({ product, onClose, onSaved }: { product: Product | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
+  const { me } = useSession();
+  /** 상품을 바꿔도 이미 결제된 수강권의 길이는 그대로다 (결제할 때 복사해 둔다). */
+  const [minutes, setMinutes] = useState(product?.lessonMinutes ?? me.rules.lessonMinutes);
   const [f, setF] = useState({
     name: product?.name ?? "", type: product?.type ?? "COUPON", totalCount: String(product?.totalCount ?? 10),
     price: String(product?.price ?? 0), periodDays: String(product?.periodDays ?? 90), validDays: product?.validDays ? String(product.validDays) : "",
@@ -71,7 +76,7 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
     e.preventDefault();
     setError(null);
     const body: Record<string, unknown> = {
-      name: f.name, totalCount: Number(f.totalCount), price: Number(f.price),
+      name: f.name, totalCount: Number(f.totalCount), lessonMinutes: minutes, price: Number(f.price),
       ...(f.type === "FIXED_SCHEDULE" ? { periodDays: Number(f.periodDays) } : { validDays: f.validDays ? Number(f.validDays) : null }),
     };
     try {
@@ -92,6 +97,10 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
           <SegmentedControl label="종류" value={f.type} disabled={Boolean(product)}
             onChange={(type) => setF({ ...f, type })}
             options={[{ value: "COUPON", label: "쿠폰형" }, { value: "FIXED_SCHEDULE", label: "정기형" }] as const} />
+        </Field>
+        <Field label="레슨 길이" hint={product ? "바꿔도 이미 결제된 수강권은 원래 길이 그대로입니다." : "이 상품으로 잡는 레슨의 길이입니다."}>
+          <SegmentedControl label="레슨 길이" value={String(minutes)} onChange={(v) => setMinutes(Number(v))}
+            options={me.rules.lessonLengths.map((n) => ({ value: String(n), label: `${n}분` }))} />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="총 횟수">

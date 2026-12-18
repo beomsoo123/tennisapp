@@ -17,6 +17,7 @@ import { config } from "../config";
 import { CourtSlot } from "../models";
 import { addDays, addMinutes, isValidDate, kstToUtc, kstWeekday, todayKst } from "../time";
 import { listEvents } from "./events";
+import { lessonLengthSchema } from "./lessonLength";
 
 /** 한 번에 찾을 수 있는 최대 일수. 너무 길면 응답이 커진다. */
 const MAX_DAYS = 31;
@@ -24,6 +25,8 @@ const MAX_DAYS = 31;
 export const availabilityQuerySchema = z.object({
   from: z.string().refine(isValidDate, "날짜 형식이 올바르지 않습니다 (YYYY-MM-DD).").optional(),
   days: z.coerce.number().int().min(1).max(MAX_DAYS).default(14),
+  /** 찾을 레슨 길이(분). 생략하면 기본 길이 */
+  minutes: z.coerce.number().pipe(lessonLengthSchema).optional(),
 });
 
 export interface DayAvailability {
@@ -46,11 +49,12 @@ export interface Rules {
   slotMinutes: number;
 }
 
-export const defaultRules = (): Rules => ({
+/** 운영 설정으로 만든 규칙. 후보 시각 간격은 레슨 길이와 같게 둔다 (20분 레슨 → 20분 간격). */
+export const defaultRules = (lessonMinutes = config.lessonMinutes): Rules => ({
   openTime: config.openTime,
   closeTime: config.closeTime,
-  stepMinutes: config.lessonMinutes,
-  lessonMinutes: config.lessonMinutes,
+  stepMinutes: lessonMinutes,
+  lessonMinutes,
   slotMinutes: config.slotMinutes,
 });
 
@@ -99,7 +103,7 @@ export async function listAvailability(
   ctx: AuthContext,
   query: z.infer<typeof availabilityQuerySchema>,
   now = new Date(),
-  rules: Rules = defaultRules(),
+  rules: Rules = defaultRules(query.minutes),
 ): Promise<{ rules: Rules; days: DayAvailability[] }> {
   const from = query.from ?? todayKst(now);
   const dates = Array.from({ length: query.days }, (_, i) => addDays(from, i));

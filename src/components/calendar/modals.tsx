@@ -110,7 +110,9 @@ export function CreateLessonModal({ onClose, onSaved, initial }: {
       <form onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label="날짜"><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="시작 시각" hint={`10분 단위, ${me.rules.lessonMinutes}분 레슨`}>
+          <Field label="시작 시각" hint={isMember
+            ? `10분 단위 · ${(coupons.find((p) => p._id === productId) ?? coupons[coupons.length - 1])?.lessonMinutes ?? me.rules.lessonMinutes}분 레슨`
+            : "10분 단위 · 길이는 수강권에 따라 정해집니다 (단체는 긴 쪽)"}>
             <Input type="time" step={600} required value={time} onChange={(e) => setTime(e.target.value)} />
           </Field>
         </div>

@@ -34,8 +34,10 @@ export const config = {
   appUrl: process.env.APP_URL ?? "http://localhost:3000",
   // 업로드 파일 경로는 실행 시점 값이므로 번들 추적에서 제외한다.
   storageDir: path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_DIR ?? "./storage"),
-  /** 레슨 길이(분). 명세 §4.8은 40분이었으나 20분으로 바꿨다. 값은 설정으로 둔다. */
+  /** 기본 레슨 길이(분). 길이를 정하지 않은 상품·수강권에 쓴다. 명세 §4.8의 40분에서 20분으로 바꿨다. */
   lessonMinutes: num("LESSON_MINUTES", 20),
+  /** 상품에 고를 수 있는 레슨 길이(분). 쉼표로 구분 (예: "20,30"). */
+  lessonLengths: (process.env.LESSON_LENGTHS ?? "20,30").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0),
   /** 레슨 가능 시간을 찾는 하루 범위 (KST "HH:mm"). 시작은 포함, 끝은 레슨이 끝나야 하는 시각. */
   openTime: process.env.OPEN_TIME ?? "06:00",
   closeTime: process.env.CLOSE_TIME ?? "23:00",
@@ -49,6 +51,8 @@ export const config = {
   lowRemainingThreshold: 2,
 };
 
-if (config.lessonMinutes % config.slotMinutes !== 0) {
-  throw new Error("LESSON_MINUTES must be a multiple of 10");
+if (!config.lessonLengths.includes(config.lessonMinutes)) config.lessonLengths.push(config.lessonMinutes);
+config.lessonLengths.sort((a, b) => a - b);
+for (const n of config.lessonLengths) {
+  if (n % config.slotMinutes !== 0) throw new Error("LESSON_MINUTES / LESSON_LENGTHS must be multiples of 10");
 }

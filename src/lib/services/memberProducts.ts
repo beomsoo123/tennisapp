@@ -160,13 +160,11 @@ export async function syncExhausted(mpId: Types.ObjectId): Promise<void> {
  * 앞 수강권이 동시에 다른 요청으로 소진되면 다음 수강권으로 넘어간다.
  * 회원이 직접 예약할 때는 쿠폰형만 쓸 수 있다 (§3).
  */
-export async function reserveAny(
-  academyId: Types.ObjectId,
-  memberId: Types.ObjectId,
-  date: string,
-  opts: { couponOnly?: boolean; past?: boolean } = {},
-): Promise<Types.ObjectId> {
-  const candidates = await MemberProduct.find({
+type PickOptions = { couponOnly?: boolean; past?: boolean };
+
+/** 수강권을 정하지 않은 예약에 쓸 후보. BR-8: 결제일이 빠른 것부터. */
+function ticketCandidates(academyId: Types.ObjectId, memberId: Types.ObjectId, date: string, opts: PickOptions) {
+  return MemberProduct.find({
     academyId,
     memberId,
     status: opts.past ? { $in: ["ACTIVE", "EXPIRED"] } : "ACTIVE",
@@ -175,6 +173,29 @@ export async function reserveAny(
   })
     .sort({ paidAt: 1, createdAt: 1 })
     .lean();
+}
+
+/**
+ * reserveAny가 고를 수강권을 예약하지 않고 미리 본다 (레슨 길이를 먼저 정하려고).
+ * 그 사이 다른 예약이 끼어들면 실제로는 다음 수강권이 쓰일 수 있다.
+ */
+export async function pickTicket(
+  academyId: Types.ObjectId,
+  memberId: Types.ObjectId,
+  date: string,
+  opts: PickOptions = {},
+): Promise<MemberProductDoc | null> {
+  const candidates = await ticketCandidates(academyId, memberId, date, opts);
+  return candidates.find((c) => availableCount(c) >= 1 && !isPausedOn(c, date)) ?? null;
+}
+
+export async function reserveAny(
+  academyId: Types.ObjectId,
+  memberId: Types.ObjectId,
+  date: string,
+  opts: PickOptions = {},
+): Promise<Types.ObjectId> {
+  const candidates = await ticketCandidates(academyId, memberId, date, opts);
   let paused = false;
   for (const c of candidates) {
     if (availableCount(c) < 1) continue;

@@ -4,6 +4,7 @@ import type { Types } from "mongoose";
 import type { AuthContext } from "../auth";
 import { AppError } from "../errors";
 import { Coach, Product } from "../models";
+import { lessonLengthSchema } from "./lessonLength";
 
 export const coachCreateSchema = z.object({
   name: z.string().trim().min(1, "이름을 입력하세요.").max(50),
@@ -45,6 +46,7 @@ const productBase = z.object({
   name: z.string().trim().min(1, "상품명을 입력하세요.").max(100),
   type: z.enum(["COUPON", "FIXED_SCHEDULE"]),
   totalCount: z.number().int().min(1, "총 횟수는 1 이상이어야 합니다."),
+  lessonMinutes: lessonLengthSchema.optional(),
   price: z.number().int().min(0),
   periodDays: z.number().int().min(1).nullable().optional(),
   validDays: z.number().int().min(1).nullable().optional(),

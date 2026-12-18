@@ -42,7 +42,7 @@ export default function MyProductsPage() {
                   <Badge tone={p.status === "ACTIVE" ? "green" : "zinc"}>{PRODUCT_STATUS_LABEL[p.status]}</Badge>
                   {p.pausedNow && <Badge tone="amber">휴회 중</Badge>}
                 </div>
-                <p className="mt-1 text-sm">잔여 <b>{p.remaining}</b> / {p.totalCount}회 <span className="text-zinc-500">· 사용 {p.usedCount} · 예약 중 {p.reservedCount} · 예약 가능 {p.available}</span></p>
+                <p className="mt-1 text-sm">잔여 <b>{p.remaining}</b> / {p.totalCount}회 <span className="text-zinc-500">· {p.lessonMinutes}분 레슨 · 사용 {p.usedCount} · 예약 중 {p.reservedCount} · 예약 가능 {p.available}</span></p>
                 <p className="text-xs text-zinc-500">기간 {p.startsOn} ~ {p.endsOn ?? "무기한"}</p>
                 {p.pauses.map((x) => <p key={x.startDate} className="text-xs text-amber-800">휴회 {x.startDate} ~ {x.endDate}</p>)}
               </Card>

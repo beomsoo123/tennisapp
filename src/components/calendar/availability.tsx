@@ -7,7 +7,7 @@
  *     └ TimePicker   고른 날의 시각: 오전·오후·저녁으로 묶어 보여 줌
  */
 import { useEffect, useState } from "react";
-import { Button, cx, ErrorText, Modal } from "@/components/ui";
+import { Button, cx, ErrorText, Modal, SegmentedControl } from "@/components/ui";
 import { addDays, api, errorMessage, todayKst, WEEKDAYS } from "@/lib/client";
 
 interface DayAvailability { date: string; weekday: number; times: string[]; events: string[] }
@@ -33,25 +33,29 @@ function groupByPeriod(times: string[]) {
   }).filter((g) => g.times.length > 0);
 }
 
-export function AvailabilityModal({ onClose, onPick }: {
+export function AvailabilityModal({ lengths, defaultMinutes, onClose, onPick }: {
+  /** 고를 수 있는 레슨 길이(분). 하나뿐이면 고르는 칸을 숨긴다. */
+  lengths: number[];
+  defaultMinutes: number;
   onClose: () => void;
   /** 시각을 고르면 부른다. 부모가 예약 화면을 연다. */
   onPick: (date: string, time: string) => void;
 }) {
   const [from, setFrom] = useState(todayKst());
+  const [minutes, setMinutes] = useState(defaultMinutes);
   const [data, setData] = useState<AvailabilityResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<DayAvailability | null>(null);
 
   useEffect(() => {
     let alive = true;
-    api<AvailabilityResponse>(`/api/availability?from=${from}&days=${PAGE_DAYS}`)
+    api<AvailabilityResponse>(`/api/availability?from=${from}&days=${PAGE_DAYS}&minutes=${minutes}`)
       .then((r) => { if (alive) { setData(r); setError(null); } })
       .catch((e) => alive && setError(errorMessage(e)));
     return () => { alive = false; };
-  }, [from]);
+  }, [from, minutes]);
 
-  const loading = !data || data.days[0]?.date !== from;
+  const loading = !data || data.days[0]?.date !== from || data.rules.lessonMinutes !== minutes;
   return (
     <Modal open onClose={onClose} title={picked ? dateLabel(picked) : "레슨 가능 시간"}>
       <ErrorText error={error} />
@@ -59,6 +63,11 @@ export function AvailabilityModal({ onClose, onPick }: {
         <TimePicker day={picked} onBack={() => setPicked(null)} onPick={(t) => onPick(picked.date, t)} />
       ) : (
         <>
+          {lengths.length > 1 && (
+            <SegmentedControl label="레슨 길이" size="sm" className="mb-3" value={String(minutes)}
+              onChange={(v) => { setMinutes(Number(v)); setPicked(null); }}
+              options={lengths.map((n) => ({ value: String(n), label: `${n}분 레슨` }))} />
+          )}
           {data && (
             <p className="mb-3 text-sm text-zinc-500">
               {data.rules.openTime}–{data.rules.closeTime} 사이, {data.rules.lessonMinutes}분 단위로 비어 있는 시간입니다.

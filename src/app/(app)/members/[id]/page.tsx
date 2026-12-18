@@ -11,7 +11,7 @@ import {
 interface Pause { _id: string; startDate: string; endDate: string; reason: string }
 interface Ticket {
   _id: string; productName: string; type: string; status: string; totalCount: number; usedCount: number; reservedCount: number;
-  remaining: number; available: number; pausedNow: boolean; paidAt: string; paymentMethod: string; pricePaid: number; startsOn: string;
+  lessonMinutes: number; remaining: number; available: number; pausedNow: boolean; paidAt: string; paymentMethod: string; pricePaid: number; startsOn: string;
   endsOn: string | null; memo: string; statusReason: string | null; pauses: Pause[];
   fixedSchedule: { slots?: { weekday: number; startTime: string }[] } | null;
 }
@@ -22,7 +22,7 @@ interface Detail {
   adjustments: { _id: string; delta: number; reason: string; createdAt: string; memberProductId: string }[];
   signupCode: { code: string; usedAt: string | null; expiresAt: string } | null;
 }
-interface Product { _id: string; name: string; type: string; totalCount: number; price: number; status: string; periodDays: number | null; validDays: number | null }
+interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; status: string; periodDays: number | null; validDays: number | null }
 type Action = { kind: "enroll" } | { kind: "pause" | "transfer" | "refund" | "adjust"; ticket: Ticket };
 
 export default function MemberDetailPage() {
@@ -144,7 +144,7 @@ export default function MemberDetailPage() {
                     {p.pausedNow && <Badge tone="amber">휴회 중</Badge>}
                   </div>
                   <p className="mt-1 text-sm">
-                    잔여 <b className="tabular-nums">{p.remaining}</b> / {p.totalCount}회
+                    잔여 <b className="tabular-nums">{p.remaining}</b> / {p.totalCount}회 <span className="text-zinc-500">· {p.lessonMinutes}분 레슨</span>
                     <span className="text-zinc-500"> · 사용 {p.usedCount} · 예약 중 {p.reservedCount} · 예약 가능 {p.available}</span>
                   </p>
                   <p className="text-xs text-zinc-500">
@@ -323,7 +323,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
                 setF({ ...f, productId: e.target.value, pricePaid: p ? String(p.price) : "" });
               }}>
                 <option value="">선택하세요</option>
-                {products.map((p) => <option key={p._id} value={p._id}>[{PRODUCT_TYPE_LABEL[p.type]}] {p.name} · {p.totalCount}회 · {won(p.price)}</option>)}
+                {products.map((p) => <option key={p._id} value={p._id}>[{PRODUCT_TYPE_LABEL[p.type]}] {p.name} · {p.totalCount}회{p.lessonMinutes ? ` · ${p.lessonMinutes}분` : ""} · {won(p.price)}</option>)}
               </Select>
             </Field>
             <div className="grid grid-cols-2 gap-3">
