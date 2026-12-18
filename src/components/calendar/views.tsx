@@ -149,8 +149,8 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
   const [selFrom, selTo] = sel ? ordered(...sel) : ["", ""];
 
   return (
-    <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-      <div className="grid grid-cols-7 border-b border-zinc-200 bg-zinc-50 text-center text-xs text-zinc-500">
+    <div className="overflow-hidden rounded-3xl bg-white">
+      <div className="grid grid-cols-7 border-b border-zinc-100 text-center text-xs font-medium text-zinc-500">
         {WEEKDAYS.map((w, i) => (
           <div key={w} className={cx("py-2", i === 0 && "text-rose-500", i === 6 && "text-sky-600")}>{w}</div>
         ))}
@@ -175,7 +175,7 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
               {days.map((d, i) => (
                 <div key={`n-${d}`} style={{ gridColumn: i + 1, gridRow: 1 }} className="pointer-events-none p-1 pb-0.5">
                   <div className={cx("flex h-6 w-6 items-center justify-center rounded-full text-xs",
-                    d.slice(0, 7) !== month && "text-zinc-400", d === today && "bg-emerald-700 font-bold text-white")}>
+                    d.slice(0, 7) !== month && "text-zinc-400", d === today && "bg-emerald-600 font-bold text-white")}>
                     {Number(d.slice(8))}
                   </div>
                 </div>
@@ -350,17 +350,17 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
   const dragging = preview?.lesson ?? null;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-      <div className="grid border-b border-zinc-200 bg-zinc-50 text-center text-xs" style={{ gridTemplateColumns: columns }}>
+    <div className="overflow-hidden rounded-3xl bg-white">
+      <div className="grid border-b border-zinc-100 text-center text-xs font-medium text-zinc-500" style={{ gridTemplateColumns: columns }}>
         <div />
         {days.map((d) => (
-          <div key={d} className={cx("py-2", d === today && "font-bold text-emerald-700")}>
+          <div key={d} className={cx("py-2.5", d === today && "font-bold text-emerald-600")}>
             {WEEKDAYS[weekday(d)]} {Number(d.slice(8))}
           </div>
         ))}
       </div>
       {lanes > 0 && (
-        <div className="grid border-b border-zinc-200 pt-0.5" style={{ gridTemplateColumns: columns }}>
+        <div className="grid border-b border-zinc-100 pt-0.5" style={{ gridTemplateColumns: columns }}>
           <div style={{ gridColumn: 1, gridRow: `1 / ${lanes + 1}` }} className="pr-1 text-right text-[10px] leading-5 text-zinc-400">종일</div>
           {segments.map((s) => (
             <Band key={s.event._id} seg={s} column={`${s.start + 2} / ${s.end + 3}`} row={s.lane + 1} onOpen={onOpenEvent}
@@ -397,11 +397,12 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
                   const movable = !!onMove && !!canDrag?.(l);
                   return (
                     <button key={l._id} type="button"
+                      title={`${kstTime(l.startAt)} ${lessonTitle(l)}${l.coach?.name ? ` · ${l.coach.name}` : ""}`}
                       onPointerDown={(e) => onBlockDown(l, e)} onPointerMove={onBlockMove} onPointerUp={onBlockUp}
                       onPointerCancel={endDrag} onContextMenu={(e) => movable && e.preventDefault()}
                       onClick={(e) => { e.stopPropagation(); if (!justDragged.current && !l.busy) onOpen(l); }}
                       style={{ top, height: height - 2, left: `calc(${(col / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
-                      className={cx("absolute overflow-hidden rounded-md border-l-4 px-1 text-left text-[10px] leading-tight sm:text-xs",
+                      className={cx("absolute overflow-hidden rounded-lg border-l-4 px-1.5 py-0.5 text-left text-[10px] leading-tight sm:text-xs",
                         movable && "cursor-grab touch-manipulation [-webkit-touch-callout:none]",
                         l.busy && "cursor-default",
                         isDragged
@@ -409,7 +410,8 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
                           : cx(TONE_CLASS[toneOf(l)], past && "opacity-50"))}>
                       <p className="font-semibold tabular-nums">{kstTime(l.startAt)}</p>
                       <p className="truncate">{lessonTitle(l)}</p>
-                      {l.coach?.name && <p className="truncate opacity-80">{l.coach.name}</p>}
+                      {/* 40분 레슨 칸에는 두 줄만 들어가므로 선생님 이름은 칸이 넉넉할 때만 보인다. */}
+                      {l.coach?.name && height >= 56 && <p className="truncate opacity-80">{l.coach.name}</p>}
                     </button>
                   );
                 })}

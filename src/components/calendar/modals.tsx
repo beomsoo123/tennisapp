@@ -42,7 +42,7 @@ function MemberPicker({ selected, onChange, exclude = [] }: {
         </div>
       )}
       <Input placeholder="이름 또는 연락처 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-      <ul className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-zinc-200">
+      <ul className="mt-1 max-h-40 overflow-y-auto rounded-2xl border border-zinc-100">
         {rows.filter((r) => !exclude.includes(r._id)).map((r) => (
           <li key={r._id}>
             <button type="button" disabled={chosen.has(r._id)}
@@ -185,14 +185,14 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
   return (
     <Modal open onClose={onClose} title="레슨 상세">
       <div className="space-y-4">
-        <div className="rounded-lg bg-zinc-50 p-3 text-sm">
+        <div className="rounded-2xl bg-zinc-50 p-4 text-[15px]">
           <p className="font-semibold">{date} ({WEEKDAYS[weekday(date)]}) {kstTime(data.startAt)}–{kstTime(data.endAt)}</p>
           <p className="text-zinc-600">선생님: {data.coach?.name}{data.groupSize && data.groupSize > 1 ? ` · 단체 ${data.groupSize}명` : ""}</p>
           {data.memo && <p className="mt-1 whitespace-pre-wrap text-zinc-600">{data.memo}</p>}
           {data.status === "CANCELED" && <Badge tone="rose">취소된 레슨</Badge>}
         </div>
 
-        <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+        <ul className="divide-y divide-zinc-100 rounded-2xl border border-zinc-100">
           {(data.participants ?? []).map((p) => (
             <li key={p._id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
@@ -204,13 +204,13 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
               </Badge>
               {isAcademy && p.status !== "CANCELED" && (
                 <div className="flex gap-1">
-                  {p.status !== "COMPLETED" && <Button variant="secondary" className="px-2 py-1 text-xs" disabled={busy} onClick={() => setStatus(p._id, "COMPLETED")}>완료</Button>}
-                  {p.status !== "NO_SHOW" && <Button variant="secondary" className="px-2 py-1 text-xs" disabled={busy} onClick={() => setStatus(p._id, "NO_SHOW")}>노쇼</Button>}
-                  {p.status === "RESERVED" && <Button variant="danger" className="px-2 py-1 text-xs" disabled={busy} onClick={() => setStatus(p._id, "CANCELED")}>취소</Button>}
+                  {p.status !== "COMPLETED" && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setStatus(p._id, "COMPLETED")}>완료</Button>}
+                  {p.status !== "NO_SHOW" && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setStatus(p._id, "NO_SHOW")}>노쇼</Button>}
+                  {p.status === "RESERVED" && <Button variant="danger" size="sm" disabled={busy} onClick={() => setStatus(p._id, "CANCELED")}>취소</Button>}
                 </div>
               )}
               {!isAcademy && p.status === "RESERVED" && (
-                <Button variant="danger" className="px-2 py-1 text-xs" disabled={busy}
+                <Button variant="danger" size="sm" disabled={busy}
                   onClick={() => confirm("예약을 취소할까요?") && setStatus(p._id, "CANCELED")}>예약 취소</Button>
               )}
             </li>
@@ -221,7 +221,7 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
         {isAcademy && data.status !== "CANCELED" && (
           <>
             {editing ? (
-              <div className="space-y-3 rounded-lg border border-zinc-200 p-3">
+              <div className="space-y-3 rounded-2xl bg-zinc-50 p-4">
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="날짜"><Input type="date" value={edit.date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} /></Field>
                   <Field label="시각"><Input type="time" step={600} value={edit.time} onChange={(e) => setEdit({ ...edit, time: e.target.value })} /></Field>
@@ -307,7 +307,7 @@ export function EventModal({ event, initial, onClose, onSaved }: {
   if (!canEdit && event) {
     return (
       <Modal open onClose={onClose} title="종일 일정">
-        <div className="space-y-2 rounded-lg bg-zinc-50 p-3 text-sm">
+        <div className="space-y-2 rounded-2xl bg-zinc-50 p-4 text-[15px]">
           <p className="font-semibold">{event.title}</p>
           <p className="text-zinc-600">{range(event.startDate, event.endDate)}</p>
           {event.memo && <p className="whitespace-pre-wrap text-zinc-600">{event.memo}</p>}

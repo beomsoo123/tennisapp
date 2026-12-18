@@ -3,6 +3,24 @@
 /* 다크 모드는 <html data-theme="dark">로 켠다 (src/components/theme.tsx). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/*
+ * 기본 회색을 살짝 푸른 기가 도는 차분한 회색으로 바꾼다 (토스풍: 연회색 바탕 + 흰 카드 + 진한 남색 글자).
+ * zinc-* 클래스를 쓰는 화면 전체가 함께 바뀐다.
+ */
+@theme {
+  --color-zinc-50: #f9fafb;
+  --color-zinc-100: #f2f4f6;
+  --color-zinc-200: #e5e8eb;
+  --color-zinc-300: #d1d6db;
+  --color-zinc-400: #b0b8c1;
+  --color-zinc-500: #8b95a1;
+  --color-zinc-600: #6b7684;
+  --color-zinc-700: #4e5968;
+  --color-zinc-800: #333d4b;
+  --color-zinc-900: #191f28;
+  --color-zinc-950: #0e1218;
+}
+
 :root {
   color-scheme: light;
 }
@@ -11,6 +29,8 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR",
     "Segoe UI", sans-serif;
   -webkit-tap-highlight-color: transparent;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
 }
 
 .pb-safe {
@@ -26,46 +46,46 @@ body {
  */
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-white: #1c1c1f;
-  --color-zinc-50: #111113;
-  --color-zinc-100: #27272a;
-  --color-zinc-200: #34343a;
-  --color-zinc-300: #46464e;
-  --color-zinc-400: #71717a;
-  --color-zinc-500: #a1a1aa;
-  --color-zinc-600: #b9b9c1;
-  --color-zinc-700: #d4d4d8;
-  --color-zinc-800: #e4e4e7;
-  --color-zinc-900: #f4f4f5;
-  --color-zinc-950: #fafafa;
-  --color-amber-50: color-mix(in oklab, oklch(76.9% 0.188 70.08) 14%, #1c1c1f);
-  --color-amber-100: color-mix(in oklab, oklch(76.9% 0.188 70.08) 24%, #1c1c1f);
-  --color-amber-200: color-mix(in oklab, oklch(76.9% 0.188 70.08) 34%, #1c1c1f);
+  --color-white: #1c2027;
+  --color-zinc-50: #16191e;
+  --color-zinc-100: #0f1115;
+  --color-zinc-200: #2b3038;
+  --color-zinc-300: #3d434d;
+  --color-zinc-400: #5f6873;
+  --color-zinc-500: #8b95a1;
+  --color-zinc-600: #a7b0ba;
+  --color-zinc-700: #c4cad1;
+  --color-zinc-800: #dfe3e7;
+  --color-zinc-900: #f2f4f6;
+  --color-zinc-950: #f9fafb;
+  --color-amber-50: color-mix(in oklab, oklch(76.9% 0.188 70.08) 14%, #1c2027);
+  --color-amber-100: color-mix(in oklab, oklch(76.9% 0.188 70.08) 24%, #1c2027);
+  --color-amber-200: color-mix(in oklab, oklch(76.9% 0.188 70.08) 34%, #1c2027);
   --color-amber-800: oklch(92.4% 0.12 95.746);
   --color-amber-900: oklch(96.2% 0.059 95.617);
-  --color-emerald-50: color-mix(in oklab, oklch(69.6% 0.17 162.48) 14%, #1c1c1f);
-  --color-emerald-100: color-mix(in oklab, oklch(69.6% 0.17 162.48) 24%, #1c1c1f);
-  --color-emerald-200: color-mix(in oklab, oklch(69.6% 0.17 162.48) 34%, #1c1c1f);
+  --color-emerald-50: color-mix(in oklab, oklch(69.6% 0.17 162.48) 14%, #1c2027);
+  --color-emerald-100: color-mix(in oklab, oklch(69.6% 0.17 162.48) 24%, #1c2027);
+  --color-emerald-200: color-mix(in oklab, oklch(69.6% 0.17 162.48) 34%, #1c2027);
   --color-emerald-800: oklch(90.5% 0.093 164.15);
   --color-emerald-900: oklch(95% 0.052 163.051);
-  --color-lime-50: color-mix(in oklab, oklch(76.8% 0.233 130.85) 14%, #1c1c1f);
-  --color-lime-100: color-mix(in oklab, oklch(76.8% 0.233 130.85) 24%, #1c1c1f);
-  --color-lime-200: color-mix(in oklab, oklch(76.8% 0.233 130.85) 34%, #1c1c1f);
+  --color-lime-50: color-mix(in oklab, oklch(76.8% 0.233 130.85) 14%, #1c2027);
+  --color-lime-100: color-mix(in oklab, oklch(76.8% 0.233 130.85) 24%, #1c2027);
+  --color-lime-200: color-mix(in oklab, oklch(76.8% 0.233 130.85) 34%, #1c2027);
   --color-lime-800: oklch(93.8% 0.127 124.321);
   --color-lime-900: oklch(96.7% 0.067 122.328);
-  --color-rose-50: color-mix(in oklab, oklch(64.5% 0.246 16.439) 14%, #1c1c1f);
-  --color-rose-100: color-mix(in oklab, oklch(64.5% 0.246 16.439) 24%, #1c1c1f);
-  --color-rose-200: color-mix(in oklab, oklch(64.5% 0.246 16.439) 34%, #1c1c1f);
+  --color-rose-50: color-mix(in oklab, oklch(64.5% 0.246 16.439) 14%, #1c2027);
+  --color-rose-100: color-mix(in oklab, oklch(64.5% 0.246 16.439) 24%, #1c2027);
+  --color-rose-200: color-mix(in oklab, oklch(64.5% 0.246 16.439) 34%, #1c2027);
   --color-rose-800: oklch(89.2% 0.058 10.001);
   --color-rose-900: oklch(94.1% 0.03 12.58);
-  --color-sky-50: color-mix(in oklab, oklch(68.5% 0.169 237.323) 14%, #1c1c1f);
-  --color-sky-100: color-mix(in oklab, oklch(68.5% 0.169 237.323) 24%, #1c1c1f);
-  --color-sky-200: color-mix(in oklab, oklch(68.5% 0.169 237.323) 34%, #1c1c1f);
+  --color-sky-50: color-mix(in oklab, oklch(68.5% 0.169 237.323) 14%, #1c2027);
+  --color-sky-100: color-mix(in oklab, oklch(68.5% 0.169 237.323) 24%, #1c2027);
+  --color-sky-200: color-mix(in oklab, oklch(68.5% 0.169 237.323) 34%, #1c2027);
   --color-sky-800: oklch(90.1% 0.058 230.902);
   --color-sky-900: oklch(95.1% 0.026 236.824);
-  --color-violet-50: color-mix(in oklab, oklch(60.6% 0.25 292.717) 14%, #1c1c1f);
-  --color-violet-100: color-mix(in oklab, oklch(60.6% 0.25 292.717) 24%, #1c1c1f);
-  --color-violet-200: color-mix(in oklab, oklch(60.6% 0.25 292.717) 34%, #1c1c1f);
+  --color-violet-50: color-mix(in oklab, oklch(60.6% 0.25 292.717) 14%, #1c2027);
+  --color-violet-100: color-mix(in oklab, oklch(60.6% 0.25 292.717) 24%, #1c2027);
+  --color-violet-200: color-mix(in oklab, oklch(60.6% 0.25 292.717) 34%, #1c2027);
   --color-violet-800: oklch(89.4% 0.057 293.283);
   --color-violet-900: oklch(94.3% 0.029 294.588);
   --color-rose-700: oklch(81% 0.117 11.638);
@@ -74,4 +94,4 @@ body {
 
 /* 흰색은 다크 모드에서 카드 배경색이 된다. 대신 흰 글자(초록 버튼, 오늘 표시 등)는 계속 흰색으로 둔다. */
 [data-theme="dark"] .text-white { color: #fff; }
-[data-theme="dark"] .ring-offset-1 { --tw-ring-offset-color: #1c1c1f; }
+[data-theme="dark"] .ring-offset-1 { --tw-ring-offset-color: #1c2027; }

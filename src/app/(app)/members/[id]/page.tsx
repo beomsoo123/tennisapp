@@ -100,10 +100,10 @@ export default function MemberDetailPage() {
             <p className="mb-1 text-sm font-semibold">신분확인 사진 <span className="text-xs font-normal text-zinc-500">(업체 계정만 열람)</span></p>
             {m.hasPhoto && (showPhoto
               // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={`/api/members/${id}/photo?v=${photoKey}`} alt="신분확인 사진" className="mb-2 max-h-48 rounded-lg border" />
-              : <Button variant="ghost" className="mb-2 px-0" onClick={() => setShowPhoto(true)}>사진 보기</Button>)}
+              ? <img src={`/api/members/${id}/photo?v=${photoKey}`} alt="신분확인 사진" className="mb-2 max-h-48 rounded-2xl" />
+              : <Button variant="ghost" size="sm" className="mb-2" onClick={() => setShowPhoto(true)}>사진 보기</Button>)}
             <div className="flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-50">
+              <label className="cursor-pointer rounded-xl bg-zinc-200/70 px-3.5 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-200">
                 {m.hasPhoto ? "사진 교체" : "사진 올리기"}
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" className="hidden"
                   onChange={(e) => {
@@ -115,7 +115,7 @@ export default function MemberDetailPage() {
                     e.target.value = "";
                   }} />
               </label>
-              {m.hasPhoto && <Button variant="danger" className="py-1.5" onClick={() => confirm("사진을 삭제할까요?") &&
+              {m.hasPhoto && <Button variant="danger" size="sm" onClick={() => confirm("사진을 삭제할까요?") &&
                 act(() => api(`/api/members/${id}/photo`, { method: "DELETE" }))}>삭제</Button>}
             </div>
           </div>
@@ -132,7 +132,7 @@ export default function MemberDetailPage() {
             {d.products.map((p) => {
               const closed = p.status === "TRANSFERRED" || p.status === "REFUNDED";
               return (
-                <li key={p._id} className="rounded-lg border border-zinc-200 p-3">
+                <li key={p._id} className="rounded-2xl bg-zinc-50 p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="flex-1 font-medium">{p.productName}</p>
                     <Badge tone="sky">{PRODUCT_TYPE_LABEL[p.type]}</Badge>
@@ -165,10 +165,10 @@ export default function MemberDetailPage() {
                   )}
                   {!closed && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setAction({ kind: "adjust", ticket: p })}>수동 차감·복구</Button>
-                      <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setAction({ kind: "pause", ticket: p })}>휴회</Button>
-                      <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setAction({ kind: "transfer", ticket: p })}>양도</Button>
-                      <Button variant="danger" className="px-2.5 py-1 text-xs" onClick={() => setAction({ kind: "refund", ticket: p })}>환불</Button>
+                      <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "adjust", ticket: p })}>수동 차감·복구</Button>
+                      <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "pause", ticket: p })}>휴회</Button>
+                      <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "transfer", ticket: p })}>양도</Button>
+                      <Button variant="danger" size="sm" onClick={() => setAction({ kind: "refund", ticket: p })}>환불</Button>
                     </div>
                   )}
                 </li>
@@ -295,7 +295,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
     <Modal open onClose={onClose} title={title}>
       <form onSubmit={submit} className="space-y-3">
         {action.kind !== "enroll" && (
-          <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm">{action.ticket.productName} · 잔여 {action.ticket.remaining}회 (예약 가능 {action.ticket.available}회)</p>
+          <p className="rounded-xl bg-zinc-50 px-4 py-3 text-sm">{action.ticket.productName} · 잔여 {action.ticket.remaining}회 (예약 가능 {action.ticket.available}회)</p>
         )}
         {action.kind === "enroll" && (
           <>
@@ -321,7 +321,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
               <Input type="number" min={0} value={f.pricePaid ?? ""} onChange={set("pricePaid")} />
             </Field>
             {product?.type === "FIXED_SCHEDULE" && (
-              <div className="space-y-3 rounded-lg border border-sky-200 bg-sky-50/50 p-3">
+              <div className="space-y-3 rounded-2xl bg-sky-50 p-4">
                 <p className="text-sm text-sky-900">
                   정기형: 시작일부터 {product.periodDays}일 안에서 고른 요일로 {product.totalCount}회 레슨을 만듭니다.
                   {pickedDays.length > 1 && ` (주 ${pickedDays.length}회)`}
@@ -331,7 +331,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
                   <div className="flex gap-1">
                     {WEEKDAYS.map((w, i) => (
                       <button key={w} type="button" aria-pressed={i in slots} onClick={() => toggleDay(i)}
-                        className={`h-9 flex-1 rounded-lg border text-sm ${i in slots ? "border-emerald-700 bg-emerald-700 font-semibold text-white" : "border-zinc-300 bg-white text-zinc-700"}`}>
+                        className={`h-10 flex-1 rounded-xl border text-sm ${i in slots ? "border-emerald-600 bg-emerald-600 font-semibold text-white" : "border-zinc-200 bg-white text-zinc-700"}`}>
                         {w}
                       </button>
                     ))}

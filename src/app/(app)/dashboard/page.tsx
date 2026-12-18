@@ -13,9 +13,9 @@ interface Summary {
 function Stat({ label, value, sub }: { label: string; value: number; sub?: string }) {
   return (
     <Card>
-      <p className="text-sm text-zinc-500">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums">{value.toLocaleString("ko-KR")}</p>
-      {sub && <p className="text-xs text-zinc-500">{sub}</p>}
+      <p className="text-sm font-medium text-zinc-500">{label}</p>
+      <p className="mt-2 text-[28px] font-bold leading-none tracking-tight tabular-nums">{value.toLocaleString("ko-KR")}</p>
+      {sub && <p className="mt-1.5 text-xs text-zinc-500">{sub}</p>}
     </Card>
   );
 }
@@ -38,18 +38,18 @@ export default function DashboardPage() {
         <Stat label="오늘 레슨" value={data.todayLessonCount} sub={`참여 ${data.todayParticipantCount}명`} />
         <Stat label="이번 달 완료 레슨" value={data.monthCompletedLessons} />
       </div>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <Card>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-semibold">오늘 레슨</h2>
-            <Link href="/calendar?view=day" className="text-sm text-emerald-700">캘린더 →</Link>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-bold tracking-tight">오늘 레슨</h2>
+            <Link href="/calendar?view=day" className="text-sm font-medium text-zinc-500 hover:text-zinc-700">캘린더 ›</Link>
           </div>
           {data.todayLessons.length === 0 ? <Empty>오늘 잡힌 레슨이 없습니다.</Empty> : (
             <ul className="space-y-2">
               {data.todayLessons.map((l) => {
                 const tone = toneOf(l);
                 return (
-                  <li key={l._id} className={`flex items-center justify-between rounded-lg border-l-4 px-3 py-2 text-sm ${TONE_CLASS[tone]}`}>
+                  <li key={l._id} className={`flex items-center justify-between rounded-2xl border-l-4 px-4 py-3 text-[15px] ${TONE_CLASS[tone]}`}>
                     <span className="tabular-nums">{kstTime(l.startAt)}–{kstTime(l.endAt)}</span>
                     <span className="flex-1 truncate px-3 font-medium">{lessonTitle(l)}</span>
                     <span className="text-xs">{l.coach?.name} · {TONE_LABEL[tone]}</span>
@@ -60,13 +60,13 @@ export default function DashboardPage() {
           )}
         </Card>
         <Card>
-          <h2 className="mb-3 font-semibold">잔여 2회 이하 회원</h2>
+          <h2 className="mb-2 text-lg font-bold tracking-tight">잔여 2회 이하 회원</h2>
           {data.lowRemaining.length === 0 ? <Empty>해당 회원이 없습니다.</Empty> : (
-            <ul className="divide-y divide-zinc-100">
+            <ul>
               {data.lowRemaining.map((m) => (
                 <li key={m._id}>
-                  <Link href={`/members/${m._id}`} className="flex items-center justify-between py-2 text-sm hover:text-emerald-700">
-                    <span>{m.name} <span className="text-zinc-500">{m.phone}</span></span>
+                  <Link href={`/members/${m._id}`} className="-mx-2 flex items-center justify-between rounded-xl px-2 py-3 text-[15px] hover:bg-zinc-50">
+                    <span className="font-medium">{m.name} <span className="ml-1 text-sm font-normal text-zinc-500">{m.phone}</span></span>
                     <Badge tone={m.remaining === 0 ? "rose" : "amber"}>잔여 {m.remaining}회</Badge>
                   </Link>
                 </li>

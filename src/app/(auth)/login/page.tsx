@@ -34,7 +34,7 @@ export default function LoginPage() {
         <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <ErrorText error={error} />
-      <Button type="submit" disabled={busy} className="w-full py-2.5">{busy ? "로그인 중…" : "로그인"}</Button>
+      <Button type="submit" disabled={busy} size="lg">{busy ? "로그인 중…" : "로그인"}</Button>
       <div className="flex justify-between text-sm">
         <Link href="/reset-password" className="text-zinc-600 underline-offset-2 hover:underline">비밀번호 찾기</Link>
         <Link href="/signup" className="font-medium text-emerald-700 underline-offset-2 hover:underline">가입하기</Link>

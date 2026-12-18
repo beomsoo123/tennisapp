@@ -28,14 +28,14 @@ export default function MembersPage() {
         action={<Link href="/members/new"><Button>+ 회원 등록</Button></Link>} />
       <Input placeholder="이름 또는 연락처로 검색" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="mb-3" />
       <ErrorText error={error} />
-      <Card className="p-0">
+      <Card flush>
         {data && data.items.length === 0 ? <Empty>회원이 없습니다.</Empty> : (
           <ul className="divide-y divide-zinc-100">
             {data?.items.map((m) => (
               <li key={m._id}>
-                <Link href={`/members/${m._id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50">
+                <Link href={`/members/${m._id}`} className="flex items-center gap-2 px-5 py-4 transition hover:bg-zinc-50 active:bg-zinc-100">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">{m.name} {m.isMinor && <span className="text-xs text-zinc-500">(미성년)</span>}</p>
+                    <p className="text-[16px] font-semibold">{m.name} {m.isMinor && <span className="text-xs text-zinc-500">(미성년)</span>}</p>
                     <p className="text-sm text-zinc-500">{m.phone || "연락처 없음"}</p>
                   </div>
                   {m.paused && <Badge tone="amber">정지 중</Badge>}

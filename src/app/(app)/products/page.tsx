@@ -16,11 +16,11 @@ export default function ProductsPage() {
     <>
       <PageHeader title="수강 상품" action={<Button onClick={() => setEditing("new")}>+ 상품 등록</Button>} />
       <ErrorText error={error} />
-      <Card className="p-0">
+      <Card flush>
         {items?.length === 0 ? <Empty>등록된 상품이 없습니다.</Empty> : (
           <ul className="divide-y divide-zinc-100">
             {items?.map((p) => (
-              <li key={p._id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+              <li key={p._id} className="flex flex-wrap items-center gap-2 px-5 py-4">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{p.name}</p>
                   <p className="text-sm text-zinc-500">
@@ -30,8 +30,8 @@ export default function ProductsPage() {
                 </div>
                 <Badge tone="sky">{PRODUCT_TYPE_LABEL[p.type]}</Badge>
                 {p.status === "INACTIVE" && <Badge>비활성</Badge>}
-                <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setEditing(p)}>수정</Button>
-                <Button variant="ghost" className="px-2.5 py-1 text-xs"
+                <Button variant="secondary" size="sm" onClick={() => setEditing(p)}>수정</Button>
+                <Button variant="ghost" size="sm"
                   onClick={() => api(`/api/products/${p._id}`, { method: "PATCH", json: { status: p.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" } })
                     .then(load).catch((e) => setError(errorMessage(e)))}>
                   {p.status === "ACTIVE" ? "비활성화" : "활성화"}

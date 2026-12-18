@@ -52,7 +52,7 @@ function ResetForm() {
         </Field>
       )}
       <ErrorText error={error} />
-      <Button type="submit" disabled={busy} className="w-full py-2.5">{token ? "변경" : "재설정 링크 보내기"}</Button>
+      <Button type="submit" disabled={busy} size="lg">{token ? "변경" : "재설정 링크 보내기"}</Button>
       <p className="text-center text-sm"><Link href="/login" className="text-zinc-600">로그인으로 돌아가기</Link></p>
     </form>
   );

@@ -90,23 +90,23 @@ function CalendarInner() {
       <div className="min-w-0">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
-          <Button variant="secondary" className="px-2.5" onClick={() => setAnchor(shift(view, anchor, -1))} aria-label="이전">‹</Button>
+          <Button variant="secondary" size="icon" onClick={() => setAnchor(shift(view, anchor, -1))} aria-label="이전">‹</Button>
           <Button variant="secondary" onClick={() => setAnchor(todayKst())}>오늘</Button>
-          <Button variant="secondary" className="px-2.5" onClick={() => setAnchor(shift(view, anchor, 1))} aria-label="다음">›</Button>
+          <Button variant="secondary" size="icon" onClick={() => setAnchor(shift(view, anchor, 1))} aria-label="다음">›</Button>
         </div>
-        <h1 className="flex flex-1 items-center gap-2 text-lg font-bold">
+        <h1 className="flex flex-1 items-center gap-2 text-[22px] font-bold tracking-tight">
           {/* 좁은 화면에서는 기간 글자 대신 미니 달력 버튼만 둔다. */}
           <span className="hidden lg:inline">{title(view, anchor)}</span>
           <button type="button" onClick={() => setMiniOpen(!miniOpen)} aria-expanded={miniOpen}
             aria-label={`미니 달력 열기 (${title(view, anchor)})`}
             className={cx("rounded-full border px-3 py-1 text-xs font-medium lg:hidden",
-              miniOpen ? "border-emerald-700 bg-emerald-700 text-white" : "border-zinc-300 bg-white text-zinc-700")}>
+              miniOpen ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-200 bg-white text-zinc-700")}>
             📅 미니달력
           </button>
         </h1>
-        <div className="flex rounded-lg bg-zinc-200 p-1 text-sm">
+        <div className="flex rounded-xl bg-zinc-200/70 p-1 text-sm">
           {(["month", "week", "day"] as View[]).map((v) => (
-            <button key={v} onClick={() => setView(v)} className={cx("rounded-md px-3 py-1", view === v ? "bg-white font-semibold shadow-sm" : "text-zinc-600")}>
+            <button key={v} onClick={() => setView(v)} className={cx("rounded-lg px-3.5 py-1.5 font-semibold transition", view === v ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500")}>
               {VIEW_LABEL[v]}
             </button>
           ))}

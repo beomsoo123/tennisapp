@@ -38,10 +38,10 @@ export default function SignupPage() {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="grid grid-cols-2 rounded-lg bg-zinc-200 p-1 text-sm font-medium">
+      <div className="grid grid-cols-2 rounded-xl bg-zinc-200/70 p-1 text-[15px] font-semibold">
         {(["member", "academy"] as const).map((m) => (
           <button key={m} type="button" onClick={() => setMode(m)}
-            className={cx("rounded-md py-1.5", mode === m ? "bg-white shadow-sm" : "text-zinc-600")}>
+            className={cx("rounded-lg py-2 transition", mode === m ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500")}>
             {m === "member" ? "회원 가입" : "업체 가입"}
           </button>
         ))}
@@ -68,7 +68,7 @@ export default function SignupPage() {
         </label>
       )}
       <ErrorText error={error} />
-      <Button type="submit" disabled={busy} className="w-full py-2.5">{busy ? "처리 중…" : "가입"}</Button>
+      <Button type="submit" disabled={busy} size="lg">{busy ? "처리 중…" : "가입"}</Button>
       <p className="text-center text-sm text-zinc-600">
         이미 계정이 있나요? <Link href="/login" className="font-medium text-emerald-700">로그인</Link>
       </p>

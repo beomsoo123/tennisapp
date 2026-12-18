@@ -25,13 +25,13 @@ export function MiniCalendar({ selected, onPick }: { selected: string; onPick: (
   const today = todayKst();
   const first = weekStart(shown);
   const [y, m] = shown.split("-").map(Number);
-  const nav = "rounded-full px-2 py-0.5 text-zinc-500 hover:bg-zinc-100";
+  const nav = "flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100";
 
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-2 text-xs">
+    <div className="rounded-3xl bg-white p-3 text-xs">
       <div className="mb-1 flex items-center justify-between">
         <button type="button" className={nav} onClick={() => setShown(shiftMonth(shown, -1))} aria-label="이전 달">‹</button>
-        <span className="font-semibold text-zinc-800">{y}년 {m}월</span>
+        <span className="text-sm font-bold text-zinc-900">{y}년 {m}월</span>
         <button type="button" className={nav} onClick={() => setShown(shiftMonth(shown, 1))} aria-label="다음 달">›</button>
       </div>
       <div className="grid grid-cols-7 text-center">
@@ -48,8 +48,8 @@ export function MiniCalendar({ selected, onPick }: { selected: string; onPick: (
               className="flex items-center justify-center py-0.5">
               <span className={cx("flex h-7 w-7 items-center justify-center rounded-full tabular-nums",
                 d.slice(0, 7) !== shown.slice(0, 7) && "text-zinc-300",
-                isToday ? "bg-emerald-700 font-bold text-white" : "hover:bg-zinc-100",
-                isSelected && (isToday ? "ring-2 ring-emerald-700 ring-offset-1" : "border-2 border-emerald-700 font-semibold text-emerald-800"))}>
+                isToday ? "bg-emerald-600 font-bold text-white" : "hover:bg-zinc-100",
+                isSelected && (isToday ? "ring-2 ring-emerald-600 ring-offset-1" : "border-2 border-emerald-600 font-semibold text-emerald-700"))}>
                 {Number(d.slice(8))}
               </span>
             </button>

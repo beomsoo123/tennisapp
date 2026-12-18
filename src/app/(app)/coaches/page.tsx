@@ -26,18 +26,18 @@ export default function CoachesPage() {
         <Button type="submit" className="shrink-0">추가</Button>
       </form>
       <ErrorText error={error} />
-      <Card className="p-0">
+      <Card flush>
         {items?.length === 0 ? <Empty>등록된 선생님이 없습니다. 레슨을 만들려면 먼저 추가하세요.</Empty> : (
           <ul className="divide-y divide-zinc-100">
             {items?.map((c) => (
-              <li key={c._id} className="flex items-center gap-2 px-4 py-3">
+              <li key={c._id} className="flex items-center gap-2 px-5 py-4">
                 <span className="flex-1 font-medium">{c.name}</span>
                 {c.status === "INACTIVE" && <Badge>비활성</Badge>}
-                <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => {
+                <Button variant="ghost" size="sm" onClick={() => {
                   const next = prompt("새 이름", c.name);
                   if (next && next !== c.name) run(api(`/api/coaches/${c._id}`, { method: "PATCH", json: { name: next } }));
                 }}>이름 수정</Button>
-                <Button variant="secondary" className="px-2.5 py-1 text-xs"
+                <Button variant="secondary" size="sm"
                   onClick={() => run(api(`/api/coaches/${c._id}`, { method: "PATCH", json: { status: c.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" } }))}>
                   {c.status === "ACTIVE" ? "비활성화" : "활성화"}
                 </Button>
