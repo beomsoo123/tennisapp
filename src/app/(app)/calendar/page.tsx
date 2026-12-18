@@ -5,6 +5,7 @@ import { CreateLessonModal, EventModal, LessonDetailModal } from "@/components/c
 import { MiniCalendar } from "@/components/calendar/mini";
 import { MonthView, rangeOf, TimeGrid, type View, weekStart } from "@/components/calendar/views";
 import { useSession } from "@/components/session";
+import { useToast } from "@/components/toast";
 import { Button, cx, ErrorText, SegmentedControl } from "@/components/ui";
 import { addDays, api, type CalEvent, type CalLesson, EVENT_CLASS, errorMessage, todayKst, TONE_CLASS, TONE_LABEL, type BlockTone } from "@/lib/client";
 
@@ -42,6 +43,7 @@ function CalendarInner() {
   /** 새 종일 일정(기간만 있음) 또는 열어 본 기존 일정 */
   const [eventOpen, setEventOpen] = useState<{ event?: CalEvent; startDate: string; endDate: string } | null>(null);
   const isAcademy = me.role === "ACADEMY";
+  const toast = useToast();
 
   const [version, setVersion] = useState(0);
   const load = () => setVersion((v) => v + 1);
@@ -70,8 +72,10 @@ function CalendarInner() {
     try {
       await api(`/api/lessons/${l._id}`, { method: "PATCH", json: { date, time } });
       setError(null);
+      toast(`${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일 ${time}으로 옮겼습니다`);
     } catch (e) {
       setError(`옮기지 못했습니다: ${errorMessage(e)}`);
+      toast.error("옮기지 못했습니다");
     } finally {
       load();
     }

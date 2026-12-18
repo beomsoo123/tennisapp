@@ -1,7 +1,7 @@
 "use client";
 import {
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
-  useLayoutEffect, useRef, useState,
+  useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
 } from "react";
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -217,6 +217,185 @@ export function Tabs<T extends string>({
         <span aria-hidden
           className="absolute -bottom-px h-0.5 rounded-full bg-zinc-900 transition-all duration-300 ease-out motion-reduce:transition-none"
           style={{ left: bar.left, width: bar.width }} />
+      )}
+    </div>
+  );
+}
+
+/** 칸을 좌우로 흔든다. 같은 칸을 연달아 틀려도 다시 흔들리게 애니메이션을 지웠다가 붙인다. */
+function shakeElement(el: HTMLElement | null) {
+  if (!el) return;
+  el.classList.remove("animate-shake");
+  void el.offsetWidth; // 브라우저가 지운 상태를 한 번 그리게 해야 애니메이션이 처음부터 다시 돈다.
+  el.classList.add("animate-shake");
+  navigator.vibrate?.(30);
+}
+
+/**
+ * 플로팅 라벨 입력창: 비어 있으면 이름표가 칸 안에 있다가, 누르거나 입력하면 위로 작게 올라간다.
+ * - invalid: 빨간 테두리로 틀린 칸을 표시한다.
+ * - shake: 값이 바뀔 때마다 칸을 흔든다 (서버가 틀렸다고 답했을 때 부모가 숫자를 올린다).
+ *   브라우저 기본 검사(필수 칸 비움, 이메일 형식 등)에 걸려도 흔든다.
+ * - type="password"면 오른쪽에 눈 아이콘이 생겨 비밀번호를 보였다 숨길 수 있다.
+ */
+export function FloatingInput({
+  label, hint, invalid, shake, type = "text", id, className, onInvalid, ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; invalid?: boolean; shake?: number }) {
+  const auto = useId();
+  const inputId = id ?? auto;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [nativeInvalid, setNativeInvalid] = useState(false);
+  const isPassword = type === "password";
+  const bad = invalid || nativeInvalid;
+
+  const doShake = useCallback(() => shakeElement(boxRef.current), []);
+  useEffect(() => { if (shake) doShake(); }, [shake, doShake]);
+
+  return (
+    <div>
+      <div ref={boxRef} className="relative">
+        <input {...props} id={inputId} type={isPassword && visible ? "text" : type} placeholder=" "
+          aria-invalid={bad || undefined} aria-describedby={hint ? `${inputId}-hint` : undefined}
+          onInvalid={(e) => { setNativeInvalid(true); doShake(); onInvalid?.(e); }}
+          onInput={() => nativeInvalid && setNativeInvalid(false)}
+          className={cx("peer h-14 w-full rounded-xl border bg-white px-4 pb-1.5 pt-5 text-[16px] text-zinc-900 outline-none transition",
+            "focus:ring-4", isPassword && "pr-12",
+            bad ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/15" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/15",
+            className)} />
+        <label htmlFor={inputId}
+          className={cx("pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[16px] text-zinc-400 transition-all duration-150",
+            "peer-focus:top-4 peer-focus:text-xs peer-focus:font-medium",
+            "peer-[:not(:placeholder-shown)]:top-4 peer-[:not(:placeholder-shown)]:text-xs peer-[:not(:placeholder-shown)]:font-medium",
+            "peer-autofill:top-4 peer-autofill:text-xs",
+            bad ? "peer-focus:text-rose-500" : "peer-focus:text-emerald-600")}>
+          {label}
+        </label>
+        {isPassword && (
+          <button type="button" onClick={() => setVisible((v) => !v)}
+            aria-label={visible ? "비밀번호 숨기기" : "비밀번호 보기"} aria-pressed={visible}
+            className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {!visible && <path d="M4 4l16 16" />}
+            </svg>
+          </button>
+        )}
+      </div>
+      {hint && <p id={`${inputId}-hint`} className={cx("mt-1.5 px-1 text-xs", bad ? "text-rose-500" : "text-zinc-500")}>{hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * 스테퍼: − / + 버튼으로 숫자를 하나씩 바꾼다. 버튼을 누르고 있으면 점점 빠르게 계속 바뀐다.
+ * 가운데 숫자는 직접 입력할 수도 있고, 칸을 벗어나면 [min, max] 안으로 맞춘다.
+ */
+export function Stepper({
+  value, onChange, min = 0, max = Number.MAX_SAFE_INTEGER, step = 1, unit, label, disabled, className,
+}: {
+  value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number;
+  unit?: string; label: string; disabled?: boolean; className?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const valueRef = useRef(value);
+  useLayoutEffect(() => { valueRef.current = value; }, [value]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clamp = (n: number) => Math.min(max, Math.max(min, n));
+
+  const stop = useCallback(() => { if (timer.current) clearTimeout(timer.current); timer.current = null; }, []);
+  useEffect(() => stop, [stop]);
+
+  function bump(dir: 1 | -1) {
+    const next = clamp(valueRef.current + dir * step);
+    // 누르고 있는 동안에는 다시 그려지기 전에 다음 반복이 올 수 있으므로 바로 기억해 둔다.
+    if (next !== valueRef.current) { valueRef.current = next; onChange(next); }
+    // 끝에 닿으면 버튼이 꺼져 손을 떼는 이벤트가 안 올 수 있으므로 반복을 여기서 멈춘다.
+    else stop();
+  }
+  /** 누르고 있으면 0.4초 뒤부터 반복하고, 반복할수록 간격을 줄인다. */
+  function hold(dir: 1 | -1) {
+    bump(dir);
+    let delay = 400;
+    const tick = () => {
+      bump(dir);
+      delay = Math.max(50, delay * 0.8);
+      timer.current = setTimeout(tick, delay);
+    };
+    timer.current = setTimeout(tick, delay);
+  }
+
+
+  return (
+    <div role="group" aria-label={label} className={cx("flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white p-1.5", disabled && "opacity-60", className)}>
+      <StepButton label={`${label} 줄이기`} disabled={disabled || value <= min} onHold={() => hold(-1)} onStop={stop} onStep={() => bump(-1)}>−</StepButton>
+      <label className="flex min-w-0 flex-1 items-baseline justify-center gap-1">
+        <input inputMode="numeric" aria-label={label} disabled={disabled}
+          value={draft ?? String(value)}
+          onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ""))}
+          onBlur={() => { if (draft !== null) { onChange(clamp(Number(draft) || min)); setDraft(null); } }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp") { e.preventDefault(); bump(1); }
+            if (e.key === "ArrowDown") { e.preventDefault(); bump(-1); }
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          }}
+          className="w-full min-w-0 bg-transparent text-center text-xl font-bold tabular-nums text-zinc-900 outline-none"
+          style={{ width: `${Math.max(2, (draft ?? String(value)).length) + 1}ch` }} />
+        {unit && <span className="shrink-0 text-sm font-medium text-zinc-500">{unit}</span>}
+      </label>
+      <StepButton label={`${label} 늘리기`} disabled={disabled || value >= max} onHold={() => hold(1)} onStop={stop} onStep={() => bump(1)}>+</StepButton>
+    </div>
+  );
+}
+
+function StepButton({ label, disabled, onHold, onStop, onStep, children }: {
+  label: string; disabled?: boolean; onHold: () => void; onStop: () => void; onStep: () => void; children: ReactNode;
+}) {
+  return (
+    <button type="button" aria-label={label} disabled={disabled}
+      onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); onHold(); } }}
+      onPointerUp={onStop} onPointerLeave={onStop} onPointerCancel={onStop}
+      // 키보드(Enter/Space)로 누를 때는 pointer 이벤트가 없으므로 click으로 한 번만 바꾼다.
+      onClick={(e) => { if (e.detail === 0) onStep(); }}
+      onContextMenu={(e) => e.preventDefault()}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-xl font-semibold text-zinc-700 transition hover:bg-zinc-200 active:scale-95 disabled:opacity-35 disabled:active:scale-100">
+      {children}
+    </button>
+  );
+}
+
+/**
+ * 레인지 슬라이더: 손잡이를 끌어 값을 고른다. 브라우저 기본 range 입력에 모양만 입혀
+ * 키보드(←/→, PageUp/Down)와 화면 읽기 프로그램을 그대로 쓴다.
+ * marks를 주면 아래에 자주 쓰는 값 바로가기가 생긴다.
+ */
+export function RangeSlider({
+  value, onChange, min, max, step = 1, label, format, marks, disabled,
+}: {
+  value: number; onChange: (v: number) => void; min: number; max: number; step?: number;
+  label: string; format: (v: number) => string; marks?: { value: number; label: string }[]; disabled?: boolean;
+}) {
+  const pct = ((Math.min(max, Math.max(min, value)) - min) / (max - min)) * 100;
+  return (
+    <div className={cx(disabled && "opacity-60")}>
+      <div className="mb-2 flex items-baseline justify-between">
+        <span className="text-[22px] font-bold tracking-tight tabular-nums text-zinc-900">{format(value)}</span>
+      </div>
+      <input type="range" className="range-slider w-full" aria-label={label} aria-valuetext={format(value)}
+        min={min} max={max} step={step} value={value} disabled={disabled}
+        onChange={(e) => onChange(Number(e.target.value))}
+        style={{ "--fill": `${pct}%` } as React.CSSProperties} />
+      {marks && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {marks.map((m) => (
+            <button key={m.value} type="button" disabled={disabled} onClick={() => onChange(m.value)}
+              className={cx("rounded-full px-3 py-1.5 text-xs font-semibold transition active:scale-95",
+                m.value === value ? "bg-emerald-600 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200")}>
+              {m.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

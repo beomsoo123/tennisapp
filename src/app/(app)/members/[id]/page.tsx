@@ -1,8 +1,9 @@
 "use client";
+import { useToast } from "@/components/toast";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, SegmentedControl, Select, Tabs, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, SegmentedControl, Select, Stepper, Tabs, Textarea } from "@/components/ui";
 import {
   api, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, todayKst, won, WEEKDAYS,
 } from "@/lib/client";
@@ -27,6 +28,7 @@ type Action = { kind: "enroll" } | { kind: "pause" | "transfer" | "refund" | "ad
 export default function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const toast = useToast();
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyTab, setHistoryTab] = useState<"lessons" | "adjustments">("lessons");
@@ -45,11 +47,12 @@ export default function MemberDetailPage() {
     api<Detail>(`/api/members/${id}`).then(setD).catch((e) => setError(errorMessage(e)));
   }, [id]);
 
-  async function act(fn: () => Promise<unknown>) {
+  async function act(fn: () => Promise<unknown>, done?: string) {
     setError(null);
     try {
       await fn();
       await load();
+      if (done) toast(done);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -66,7 +69,7 @@ export default function MemberDetailPage() {
         <h1 className="flex-1 text-xl font-bold">{m.name}</h1>
         <Link href={`/members/${id}/edit`}><Button variant="secondary">정보 수정</Button></Link>
         <Button variant="danger" onClick={() => confirm("회원을 삭제할까요? 목록에서 숨겨지고 예정 레슨은 취소되며, 신분확인 사진은 삭제됩니다. 수강·레슨 기록은 남습니다.")
-          && act(async () => { await api(`/api/members/${id}`, { method: "DELETE" }); router.replace("/members"); })}>삭제</Button>
+          && act(async () => { await api(`/api/members/${id}`, { method: "DELETE" }); toast("회원을 삭제했습니다"); router.replace("/members"); })}>삭제</Button>
       </div>
       <ErrorText error={error} />
 
@@ -91,7 +94,7 @@ export default function MemberDetailPage() {
                   <p>가입 코드 <span className="font-mono text-base font-bold tracking-widest">{d.signupCode.code}</span>
                     <span className="block text-xs text-zinc-500">{kstDate(d.signupCode.expiresAt)}까지 유효</span></p>
                 )}
-                <Button variant="secondary" onClick={() => act(() => api(`/api/members/${id}/signup-code`, { method: "POST" }))}>
+                <Button variant="secondary" onClick={() => act(() => api(`/api/members/${id}/signup-code`, { method: "POST" }), "가입 코드를 발급했습니다")}>
                   {d.signupCode ? "코드 재발급" : "가입 코드 발급"}
                 </Button>
               </div>
@@ -112,12 +115,12 @@ export default function MemberDetailPage() {
                     if (!file) return;
                     const fd = new FormData();
                     fd.append("file", file);
-                    act(async () => { await api(`/api/members/${id}/photo`, { method: "POST", body: fd }); setPhotoKey(Date.now()); });
+                    act(async () => { await api(`/api/members/${id}/photo`, { method: "POST", body: fd }); setPhotoKey(Date.now()); }, "사진을 올렸습니다");
                     e.target.value = "";
                   }} />
               </label>
               {m.hasPhoto && <Button variant="danger" size="sm" onClick={() => confirm("사진을 삭제할까요?") &&
-                act(() => api(`/api/members/${id}/photo`, { method: "DELETE" }))}>삭제</Button>}
+                act(() => api(`/api/members/${id}/photo`, { method: "DELETE" }), "사진을 삭제했습니다")}>삭제</Button>}
             </div>
           </div>
         </Card>
@@ -159,7 +162,7 @@ export default function MemberDetailPage() {
                         <li key={x._id}>
                           휴회 {x.startDate} ~ {x.endDate} ({x.reason}){" "}
                           {!closed && <button className="underline" onClick={() => confirm("이 휴회 기간을 삭제할까요?") &&
-                            act(() => api(`/api/member-products/${p._id}`, { method: "PATCH", json: { action: "REMOVE_PAUSE", pauseId: x._id } }))}>삭제</button>}
+                            act(() => api(`/api/member-products/${p._id}`, { method: "PATCH", json: { action: "REMOVE_PAUSE", pauseId: x._id } }), "휴회를 취소했습니다")}>삭제</button>}
                         </li>
                       ))}
                     </ul>
@@ -225,9 +228,14 @@ export default function MemberDetailPage() {
   );
 }
 
+const DONE_MESSAGE: Record<Action["kind"], string> = {
+  enroll: "결제를 등록했습니다", pause: "휴회를 등록했습니다", transfer: "양도했습니다", refund: "환불 처리했습니다", adjust: "조정했습니다",
+};
+
 function ActionModal({ action, memberId, onClose, onDone }: {
   action: Action; memberId: string; onClose: () => void; onDone: () => Promise<void>;
 }) {
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState<Record<string, string>>({
@@ -292,6 +300,9 @@ function ActionModal({ action, memberId, onClose, onDone }: {
         }
       }
       await onDone();
+      toast(action.kind === "adjust"
+        ? (f.direction === "deduct" ? `${f.delta}회 차감했습니다` : `${f.delta}회 복구했습니다`)
+        : DONE_MESSAGE[action.kind]);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -399,7 +410,10 @@ function ActionModal({ action, memberId, onClose, onDone }: {
                 onChange={(direction) => setF({ ...f, direction })}
                 options={[{ value: "deduct", label: "차감" }, { value: "restore", label: "복구" }] as const} />
             </Field>
-            <Field label="횟수"><Input type="number" min={1} required value={f.delta} onChange={set("delta")} /></Field>
+            <Field label="횟수">
+              <Stepper label="횟수" unit="회" min={1} max={50} value={Number(f.delta) || 1}
+                onChange={(n) => setF({ ...f, delta: String(n) })} />
+            </Field>
             <Field label="사유 *"><Input required value={f.reason ?? ""} onChange={set("reason")} /></Field>
           </>
         )}

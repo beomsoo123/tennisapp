@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/session";
+import { useToast } from "@/components/toast";
 import { Badge, Button, cx, ErrorText, Field, Input, Modal, Select, Textarea } from "@/components/ui";
 import {
   api, type CalEvent, type CalLesson, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, WEEKDAYS, weekday,
@@ -67,6 +68,7 @@ export function CreateLessonModal({ onClose, onSaved, initial }: {
   onClose: () => void; onSaved: () => void; initial: { date: string; time: string };
 }) {
   const { me, reload } = useSession();
+  const toast = useToast();
   const coaches = useCoaches();
   const [date, setDate] = useState(initial.date);
   const [time, setTime] = useState(initial.time);
@@ -94,6 +96,7 @@ export function CreateLessonModal({ onClose, onSaved, initial }: {
       setMembers([]);
       setMemo("");
       if (isMember) await reload();
+      toast(isMember ? "예약했습니다" : "레슨을 등록했습니다");
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
@@ -158,9 +161,9 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
   });
   const [adding, setAdding] = useState<MemberRow[]>([]);
   const isAcademy = me.role === "ACADEMY";
+  const toast = useToast();
 
-
-  async function run(fn: () => Promise<CalLesson | void>) {
+  async function run(fn: () => Promise<CalLesson | void>, done: string) {
     setBusy(true);
     setError(null);
     try {
@@ -168,6 +171,7 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
       if (next) setData(next);
       if (!isAcademy) await reload();
       onChanged();
+      toast(done);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -175,8 +179,11 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
     }
   }
 
+  const STATUS_DONE: Record<string, string> = {
+    COMPLETED: "완료 처리했습니다", NO_SHOW: "노쇼 처리했습니다", CANCELED: "예약을 취소했습니다",
+  };
   const setStatus = (pid: string, status: string) =>
-    run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${pid}`, { method: "PATCH", json: { status } }));
+    run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${pid}`, { method: "PATCH", json: { status } }), STATUS_DONE[status]);
 
   const date = kstDate(data.startAt);
   const live = (data.participants ?? []).filter((p) => p.status !== "CANCELED");
@@ -245,7 +252,7 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
                     setEditing(false);
                     setAdding([]);
                     return next;
-                  })}>저장</Button>
+                  }, "저장했습니다")}>저장</Button>
                 </div>
               </div>
             ) : (
@@ -253,7 +260,7 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
                 <Button variant="secondary" onClick={() => setEditing(true)}>수정 / 회원 추가</Button>
                 {canCancelLesson && (
                   <Button variant="danger" disabled={busy} onClick={() => confirm("레슨 전체를 취소할까요?") &&
-                    run(() => api<CalLesson>(`/api/lessons/${data._id}`, { method: "PATCH", json: { status: "CANCELED" } }))}>
+                    run(() => api<CalLesson>(`/api/lessons/${data._id}`, { method: "PATCH", json: { status: "CANCELED" } }), "레슨을 취소했습니다")}>
                     레슨 취소
                   </Button>
                 )}
@@ -275,6 +282,7 @@ export function EventModal({ event, initial, onClose, onSaved }: {
   event?: CalEvent; initial?: { startDate: string; endDate: string }; onClose: () => void; onSaved: () => void;
 }) {
   const { me } = useSession();
+  const toast = useToast();
   const canEdit = me.role === "ACADEMY";
   const [form, setForm] = useState({
     title: event?.title ?? "",
@@ -285,11 +293,12 @@ export function EventModal({ event, initial, onClose, onSaved }: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function run(fn: () => Promise<unknown>) {
+  async function run(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     setError(null);
     try {
       await fn();
+      toast(done);
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
@@ -323,7 +332,7 @@ export function EventModal({ event, initial, onClose, onSaved }: {
         e.preventDefault();
         run(() => event
           ? api(`/api/events/${event._id}`, { method: "PATCH", json: form })
-          : api("/api/events", { method: "POST", json: form }));
+          : api("/api/events", { method: "POST", json: form }), event ? "일정을 저장했습니다" : "종일 일정을 추가했습니다");
       }}>
         <Field label="제목">
           <Input required autoFocus maxLength={100} placeholder="예: 휴무일, 동계 대회" value={form.title}
@@ -345,7 +354,7 @@ export function EventModal({ event, initial, onClose, onSaved }: {
         <div className="flex items-center gap-2 pt-1">
           {event && (
             <Button type="button" variant="danger" disabled={busy}
-              onClick={() => confirm("이 일정을 삭제할까요?") && run(() => api(`/api/events/${event._id}`, { method: "DELETE" }))}>
+              onClick={() => confirm("이 일정을 삭제할까요?") && run(() => api(`/api/events/${event._id}`, { method: "DELETE" }), "일정을 삭제했습니다")}>
               삭제
             </Button>
           )}

@@ -1,11 +1,13 @@
 "use client";
+import { useToast } from "@/components/toast";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, SegmentedControl } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, RangeSlider, SegmentedControl, Stepper } from "@/components/ui";
 import { api, errorMessage, PRODUCT_TYPE_LABEL, won } from "@/lib/client";
 
 interface Product { _id: string; name: string; type: string; totalCount: number; price: number; periodDays: number | null; validDays: number | null; status: string }
 
 export default function ProductsPage() {
+  const toast = useToast();
   const [items, setItems] = useState<Product[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
@@ -33,7 +35,7 @@ export default function ProductsPage() {
                 <Button variant="secondary" size="sm" onClick={() => setEditing(p)}>수정</Button>
                 <Button variant="ghost" size="sm"
                   onClick={() => api(`/api/products/${p._id}`, { method: "PATCH", json: { status: p.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" } })
-                    .then(load).catch((e) => setError(errorMessage(e)))}>
+                    .then(load).then(() => toast(p.status === "ACTIVE" ? "비활성화했습니다" : "활성화했습니다")).catch((e) => setError(errorMessage(e)))}>
                   {p.status === "ACTIVE" ? "비활성화" : "활성화"}
                 </Button>
               </li>
@@ -47,7 +49,17 @@ export default function ProductsPage() {
   );
 }
 
+const PERIOD_MARKS = [
+  { value: 30, label: "1개월" }, { value: 90, label: "3개월" }, { value: 180, label: "6개월" }, { value: 365, label: "1년" },
+];
+/** 90 → "90일 (약 3개월)" */
+function daysLabel(n: number) {
+  const months = Math.round(n / 30);
+  return n >= 28 ? `${n}일 (약 ${months >= 12 && n >= 360 ? `${Math.round(n / 365)}년` : `${months}개월`})` : `${n}일`;
+}
+
 function ProductModal({ product, onClose, onSaved }: { product: Product | null; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
   const [f, setF] = useState({
     name: product?.name ?? "", type: product?.type ?? "COUPON", totalCount: String(product?.totalCount ?? 10),
     price: String(product?.price ?? 0), periodDays: String(product?.periodDays ?? 90), validDays: product?.validDays ? String(product.validDays) : "",
@@ -65,6 +77,7 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
     try {
       if (product) await api(`/api/products/${product._id}`, { method: "PATCH", json: body });
       else await api("/api/products", { method: "POST", json: { ...body, type: f.type } });
+      toast(product ? "상품을 저장했습니다" : "상품을 등록했습니다");
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
@@ -80,14 +93,27 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
             onChange={(type) => setF({ ...f, type })}
             options={[{ value: "COUPON", label: "쿠폰형" }, { value: "FIXED_SCHEDULE", label: "정기형" }] as const} />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="총 횟수"><Input type="number" min={1} required value={f.totalCount} onChange={set("totalCount")} /></Field>
-          <Field label="가격(원)"><Input type="number" min={0} required value={f.price} onChange={set("price")} /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="총 횟수">
+            <Stepper label="총 횟수" unit="회" min={1} max={200} value={Number(f.totalCount) || 1}
+              onChange={(n) => setF({ ...f, totalCount: String(n) })} />
+          </Field>
+          <Field label="가격(원)" hint={Number(f.price) > 0 ? won(Number(f.price)) : undefined}>
+            <Input type="number" inputMode="numeric" min={0} step={1000} required value={f.price} onChange={set("price")} className="h-[58px]" />
+          </Field>
         </div>
         {f.type === "FIXED_SCHEDULE" ? (
-          <Field label="기간(일)" hint="기간이 끝나면 남은 횟수는 소멸합니다."><Input type="number" min={1} required value={f.periodDays} onChange={set("periodDays")} /></Field>
+          <Field label="기간" hint="기간이 끝나면 남은 횟수는 소멸합니다.">
+            <RangeSlider label="기간" min={7} max={365} value={Number(f.periodDays) || 90}
+              onChange={(n) => setF({ ...f, periodDays: String(n) })} format={daysLabel} marks={PERIOD_MARKS} />
+          </Field>
         ) : (
-          <Field label="유효기간(일)" hint="비워 두면 기간 없음"><Input type="number" min={1} value={f.validDays} onChange={set("validDays")} /></Field>
+          <Field label="유효기간" hint="맨 왼쪽은 기간 없음입니다. 기간이 지나면 남은 횟수는 소멸합니다.">
+            {/* 0은 "기간 없음"(서버에는 null로 보낸다). */}
+            <RangeSlider label="유효기간" min={0} max={365} value={Number(f.validDays) || 0}
+              onChange={(n) => setF({ ...f, validDays: n === 0 ? "" : String(n) })}
+              format={(n) => (n === 0 ? "기간 없음" : daysLabel(n))} marks={[{ value: 0, label: "없음" }, ...PERIOD_MARKS]} />
+          </Field>
         )}
         <ErrorText error={error} />
         <div className="flex justify-end gap-2">

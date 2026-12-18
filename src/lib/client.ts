@@ -32,6 +32,21 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
 
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : "오류가 발생했습니다.");
 
+/**
+ * 서버 오류가 어느 입력칸 때문인지. 입력 검사 오류는 서버가 칸 이름(details.path)을 알려 주고,
+ * 그 밖의 오류 코드는 화면마다 byCode로 칸을 정한다. 알 수 없으면 fallback 칸들을 돌려준다.
+ */
+export function errorFields(e: unknown, byCode: Record<string, string[]>, fallback: string[]): string[] {
+  if (e instanceof ApiError) {
+    if (Array.isArray(e.details)) {
+      const paths = e.details.map((d: { path?: string }) => d?.path?.split(".")[0]).filter((p): p is string => !!p);
+      if (paths.length) return paths;
+    }
+    if (byCode[e.code]) return byCode[e.code];
+  }
+  return fallback;
+}
+
 const KST = 9 * 60 * 60 * 1000;
 export const kstDate = (iso: string | Date) => new Date(new Date(iso).getTime() + KST).toISOString().slice(0, 10);
 export const kstTime = (iso: string | Date) => new Date(new Date(iso).getTime() + KST).toISOString().slice(11, 16);

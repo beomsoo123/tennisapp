@@ -1,4 +1,5 @@
 "use client";
+import { useToast } from "@/components/toast";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, ErrorText, Input, PageHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
@@ -12,7 +13,9 @@ export default function CoachesPage() {
   const load = useCallback(() => api<Coach[]>("/api/coaches").then(setItems).catch((e) => setError(errorMessage(e))), []);
   useEffect(() => { load(); }, [load]);
 
-  const run = (p: Promise<unknown>) => p.then(load).catch((e) => setError(errorMessage(e)));
+  const toast = useToast();
+  const run = (p: Promise<unknown>, done: string) =>
+    p.then(load).then(() => toast(done)).catch((e) => setError(errorMessage(e)));
 
   return (
     <>
@@ -20,7 +23,7 @@ export default function CoachesPage() {
       <form className="mb-3 flex gap-2" onSubmit={(e) => {
         e.preventDefault();
         setError(null);
-        run(api("/api/coaches", { method: "POST", json: { name } }).then(() => setName("")));
+        run(api("/api/coaches", { method: "POST", json: { name } }).then(() => setName("")), `${name} 선생님을 추가했습니다`);
       }}>
         <Input placeholder="선생님 이름" required value={name} onChange={(e) => setName(e.target.value)} />
         <Button type="submit" className="shrink-0">추가</Button>
@@ -35,10 +38,11 @@ export default function CoachesPage() {
                 {c.status === "INACTIVE" && <Badge>비활성</Badge>}
                 <Button variant="ghost" size="sm" onClick={() => {
                   const next = prompt("새 이름", c.name);
-                  if (next && next !== c.name) run(api(`/api/coaches/${c._id}`, { method: "PATCH", json: { name: next } }));
+                  if (next && next !== c.name) run(api(`/api/coaches/${c._id}`, { method: "PATCH", json: { name: next } }), "이름을 바꿨습니다");
                 }}>이름 수정</Button>
                 <Button variant="secondary" size="sm"
-                  onClick={() => run(api(`/api/coaches/${c._id}`, { method: "PATCH", json: { status: c.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" } }))}>
+                  onClick={() => run(api(`/api/coaches/${c._id}`, { method: "PATCH", json: { status: c.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" } }),
+                    c.status === "ACTIVE" ? "비활성화했습니다" : "활성화했습니다")}>
                   {c.status === "ACTIVE" ? "비활성화" : "활성화"}
                 </Button>
               </li>

@@ -1,4 +1,5 @@
 "use client";
+import { useToast } from "@/components/toast";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MemberForm, type MemberFormValue } from "@/components/member-form";
@@ -8,6 +9,7 @@ import { api } from "@/lib/client";
 export default function EditMemberPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const toast = useToast();
   const [initial, setInitial] = useState<MemberFormValue | null>(null);
   const [hasConsent, setHasConsent] = useState(false);
   useEffect(() => {
@@ -28,6 +30,7 @@ export default function EditMemberPage() {
         <MemberForm initial={initial} submitLabel="저장" showConsent={!hasConsent}
           onSubmit={async (v) => {
             await api(`/api/members/${id}`, { method: "PATCH", json: v });
+            toast("저장했습니다");
             router.replace(`/members/${id}`);
           }} />
       </Card>

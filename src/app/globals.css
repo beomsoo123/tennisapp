@@ -19,6 +19,27 @@
   --color-zinc-800: #333d4b;
   --color-zinc-900: #191f28;
   --color-zinc-950: #0e1218;
+
+  /* 입력 오류 흔들기, 토스트 등장·퇴장 */
+  --animate-shake: shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  --animate-toast-in: toast-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --animate-toast-out: toast-out 0.2s ease-in forwards;
+  @keyframes shake {
+    10%, 90% { translate: -1px 0; }
+    20%, 80% { translate: 3px 0; }
+    30%, 50%, 70% { translate: -6px 0; }
+    40%, 60% { translate: 6px 0; }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; translate: 0 12px; scale: 0.96; }
+  }
+  @keyframes toast-out {
+    to { opacity: 0; translate: 0 8px; scale: 0.98; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake, .animate-toast-in, .animate-toast-out { animation: none; }
 }
 
 :root {
@@ -95,3 +116,46 @@ body {
 /* 흰색은 다크 모드에서 카드 배경색이 된다. 대신 흰 글자(초록 버튼, 오늘 표시 등)는 계속 흰색으로 둔다. */
 [data-theme="dark"] .text-white { color: #fff; }
 [data-theme="dark"] .ring-offset-1 { --tw-ring-offset-color: #1c2027; }
+
+/* 레인지 슬라이더 (src/components/ui.tsx RangeSlider). 채워진 부분은 --fill(%)까지 초록으로 그린다. */
+.range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.range-slider:disabled { cursor: not-allowed; }
+.range-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, var(--color-emerald-500) var(--fill), var(--color-zinc-200) var(--fill));
+}
+.range-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, var(--color-emerald-500) var(--fill), var(--color-zinc-200) var(--fill));
+}
+.range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25), 0 0 0 1px rgb(0 0 0 / 0.04);
+  transition: transform 0.15s;
+}
+.range-slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.range-slider:active::-webkit-slider-thumb { transform: scale(1.12); }
+.range-slider:focus-visible { outline: none; }
+.range-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgb(16 185 129 / 0.3), 0 1px 3px rgb(0 0 0 / 0.25); }
