@@ -150,6 +150,11 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
 
   return (
     <div className="overflow-hidden rounded-3xl bg-white">
+      {/* 큰 달력만 봐도 몇 월인지 알 수 있게 카드 맨 위에 달 이름을 쓴다. */}
+      <div className="flex items-baseline gap-2 px-4 pb-1 pt-4 sm:px-5">
+        <span className="text-2xl font-bold tracking-tight text-zinc-900">{Number(month.slice(5))}월</span>
+        <span className="text-sm font-medium text-zinc-400">{month.slice(0, 4)}</span>
+      </div>
       <div className="grid grid-cols-7 border-b border-zinc-100 text-center text-xs font-medium text-zinc-500">
         {WEEKDAYS.map((w, i) => (
           <div key={w} className={cx("py-2", i === 0 && "text-rose-500", i === 6 && "text-sky-600")}>{w}</div>
@@ -173,7 +178,13 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
                     sel && d >= selFrom && d <= selTo && "bg-violet-100 hover:bg-violet-100")} />
               ))}
               {days.map((d, i) => (
-                <div key={`n-${d}`} style={{ gridColumn: i + 1, gridRow: 1 }} className="pointer-events-none p-1 pb-0.5">
+                <div key={`n-${d}`} style={{ gridColumn: i + 1, gridRow: 1 }} className="pointer-events-none flex items-center gap-0.5 p-1 pb-0.5">
+                  {/* 1일 칸에는 달을 붙여 앞뒤 달 날짜와 헷갈리지 않게 한다. */}
+                  {d.endsWith("-01") && (
+                    <span className={cx("pl-0.5 text-[11px] font-semibold", d.slice(0, 7) !== month ? "text-zinc-400" : "text-zinc-700")}>
+                      {Number(d.slice(5, 7))}월
+                    </span>
+                  )}
                   <div className={cx("flex h-6 w-6 items-center justify-center rounded-full text-xs",
                     d.slice(0, 7) !== month && "text-zinc-400", d === today && "bg-emerald-600 font-bold text-white")}>
                     {Number(d.slice(8))}
@@ -354,9 +365,12 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
   return (
     <div className="overflow-hidden rounded-3xl bg-white">
       <div className="grid border-b border-zinc-100 text-center text-xs font-medium text-zinc-500" style={{ gridTemplateColumns: columns }}>
-        <div />
-        {days.map((d) => (
+        {/* 왼쪽 빈칸에 이 주(또는 날)의 달을 쓴다. */}
+        <div className="flex items-center justify-center text-sm font-bold text-zinc-900">{Number(days[0].slice(5, 7))}월</div>
+        {days.map((d, i) => (
           <div key={d} className={cx("py-2.5", d === today && "font-bold text-emerald-600")}>
+            {/* 주가 두 달에 걸치면 새 달의 1일 앞에 달을 붙인다. */}
+            {i > 0 && d.endsWith("-01") && <span className="mr-0.5 font-bold text-zinc-900">{Number(d.slice(5, 7))}월</span>}
             {WEEKDAYS[weekday(d)]} {Number(d.slice(8))}
           </div>
         ))}
