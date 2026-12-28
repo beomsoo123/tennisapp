@@ -33,10 +33,12 @@ function groupByPeriod(times: string[]) {
   }).filter((g) => g.times.length > 0);
 }
 
-export function AvailabilityModal({ lengths, defaultMinutes, onClose, onPick }: {
+export function AvailabilityModal({ lengths, defaultMinutes, title = "레슨 가능 시간", onClose, onPick }: {
   /** 고를 수 있는 레슨 길이(분). 하나뿐이면 고르는 칸을 숨긴다. */
   lengths: number[];
   defaultMinutes: number;
+  /** 날짜 목록 화면의 제목 (시각 화면은 날짜가 제목이 된다) */
+  title?: string;
   onClose: () => void;
   /** 시각을 고르면 부른다. 부모가 예약 화면을 연다. */
   onPick: (date: string, time: string) => void;
@@ -58,7 +60,7 @@ export function AvailabilityModal({ lengths, defaultMinutes, onClose, onPick }: 
 
   const loading = !data || data.days[0]?.date !== from || data.rules.lessonMinutes !== minutes;
   return (
-    <Modal open onClose={onClose} title={picked ? dateLabel(picked) : "레슨 가능 시간"}>
+    <Modal open onClose={onClose} title={picked ? dateLabel(picked) : title}>
       {picked ? (
         <TimePicker day={picked} onBack={() => setPicked(null)} onPick={(t) => onPick(picked.date, t)} />
       ) : (

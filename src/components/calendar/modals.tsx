@@ -63,9 +63,12 @@ function MemberPicker({ selected, onChange, exclude = [] }: {
   );
 }
 
-/** 열 때마다 key로 새로 마운트되므로 초기값은 props에서 바로 가져온다. */
+/**
+ * 열 때마다 key로 새로 마운트되므로 초기값은 props에서 바로 가져온다.
+ * initial.memberProductId: 회원이 "내 수강권"에서 고른 수강권으로 미리 채운다.
+ */
 export function CreateLessonModal({ onClose, onSaved, initial }: {
-  onClose: () => void; onSaved: () => void; initial: { date: string; time: string };
+  onClose: () => void; onSaved: () => void; initial: { date: string; time: string; memberProductId?: string };
 }) {
   const { me, reload } = useSession();
   const toast = useToast();
@@ -76,7 +79,7 @@ export function CreateLessonModal({ onClose, onSaved, initial }: {
   const coachId = picked || coaches[0]?._id || "";
   const setCoachId = setPicked;
   const [members, setMembers] = useState<MemberRow[]>([]);
-  const [productId, setProductId] = useState("");
+  const [productId, setProductId] = useState(initial.memberProductId ?? "");
   const [memo, setMemo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
