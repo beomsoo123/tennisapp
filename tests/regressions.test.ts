@@ -115,6 +115,63 @@ describe("회원 취소 신청", () => {
     expect((await statusOf(l._id)).cancelRequest?.status).toBe("PENDING");
   });
 
+  it("바꿀 날짜를 고르면 업체가 변경 승인할 때 그 시각으로 옮겨진다 (혼자인 레슨)", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    const pid = l.participants[0]._id;
+    await requestCancel(asMember(ctx, memberId), l._id, pid, { ...reason, desiredDate: "2027-01-12", desiredTime: "19:00" }, NOW);
+    expect((await listCancelRequests(ctx))[0].desiredStartAt?.toISOString()).toBe("2027-01-12T10:00:00.000Z");
+    await decideCancel(ctx, l._id, pid, { decision: "MOVE" }, NOW);
+    const moved = (await Lesson.findById(l._id).lean())!;
+    expect(moved.startAt.toISOString()).toBe("2027-01-12T10:00:00.000Z");
+    expect(moved.participants[0].status).toBe("RESERVED");
+    expect(moved.participants[0].cancelRequest).toMatchObject({ status: "APPROVED", outcome: "MOVED" });
+    const mp = (await MemberProduct.findById(moved.participants[0].memberProductId).lean())!;
+    expect(mp.reservedCount).toBe(1);
+  });
+
+  it("단체 레슨이면 그 회원만 새 시각의 레슨으로 옮기고 나머지는 그대로 둔다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const other = await createMember(ctx, { name: "같이", ...blank });
+    await couponFor(ctx, other._id, 3);
+    const l = await book(ctx, coachId, [memberId, id(other)], "2027-01-10", "10:00");
+    const pid = l.participants.find((p) => id(p.memberId) === memberId)!._id;
+    await requestCancel(asMember(ctx, memberId), l._id, pid, { ...reason, desiredDate: "2027-01-12", desiredTime: "19:00" }, NOW);
+    const res = await decideCancel(ctx, l._id, pid, { decision: "MOVE" }, NOW);
+    const old = (await Lesson.findById(l._id).lean())!;
+    expect(old.status).toBe("ACTIVE");
+    expect(old.participants.find((p) => p._id.equals(pid))!.status).toBe("CANCELED");
+    expect(old.participants.find((p) => !p._id.equals(pid))!.status).toBe("RESERVED");
+    const fresh = (await Lesson.findById(res._id).lean())!;
+    expect(fresh.startAt.toISOString()).toBe("2027-01-12T10:00:00.000Z");
+    expect(id(fresh.participants[0].memberId)).toBe(memberId);
+  });
+
+  it("고른 시각에 코트가 차 있으면 변경은 실패하고 신청과 예약은 그대로 남는다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const other = await createMember(ctx, { name: "선점", ...blank });
+    await couponFor(ctx, other._id, 3);
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    const pid = l.participants[0]._id;
+    await requestCancel(asMember(ctx, memberId), l._id, pid, { ...reason, desiredDate: "2027-01-12", desiredTime: "19:00" }, NOW);
+    await book(ctx, coachId, [id(other)], "2027-01-12", "19:00");
+    expect(await codeOf(decideCancel(ctx, l._id, pid, { decision: "MOVE" }, NOW))).toBe("LESSON_OVERLAP");
+    const p = await statusOf(l._id);
+    expect(p.status).toBe("RESERVED");
+    expect(p.cancelRequest?.status).toBe("PENDING");
+    // 그럴 때는 취소만 하고 회원과 다시 날짜를 잡는다
+    await decideCancel(ctx, l._id, pid, { decision: "APPROVE" }, NOW);
+    expect((await statusOf(l._id)).cancelRequest).toMatchObject({ status: "APPROVED", outcome: "CANCELED" });
+  });
+
+  it("바꿀 날짜만 있고 시각이 없거나, 지난 시각이면 신청할 수 없다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    expect(cancelRequestSchema.safeParse({ reason: "사정", desiredDate: "2027-01-12" }).success).toBe(false);
+    expect(await codeOf(requestCancel(asMember(ctx, memberId), l._id, l.participants[0]._id,
+      { ...reason, desiredDate: "2026-12-01", desiredTime: "10:00" }, NOW))).toBe("VALIDATION_ERROR");
+  });
+
   it("사유가 비었거나 이미 시작한 레슨은 신청할 수 없다", async () => {
     const { ctx, coachId, memberId } = await setup();
     const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");

@@ -52,10 +52,14 @@ export const participantUpdateSchema = z.object({
 
 export const cancelRequestSchema = z.object({
   reason: z.string().trim().min(1, "취소 사유를 적어 주세요.").max(500, "취소 사유는 500자 이내로 적어 주세요."),
-});
+  /** 바꾸고 싶은 날짜·시각 (선택). 둘 다 있거나 둘 다 없어야 한다. */
+  desiredDate: dateStr.optional(),
+  desiredTime: timeStr.optional(),
+}).refine((v) => !v.desiredDate === !v.desiredTime, { message: "바꿀 날짜와 시각을 함께 골라 주세요.", path: ["desiredTime"] });
 
+/** APPROVE: 취소만(횟수 되돌림), MOVE: 회원이 고른 시각으로 변경, REJECT: 거절(예약 유지) */
 export const cancelDecisionSchema = z.object({
-  decision: z.enum(["APPROVE", "REJECT"]),
+  decision: z.enum(["APPROVE", "MOVE", "REJECT"]),
 });
 
 export const lessonRangeSchema = z.object({
@@ -380,11 +384,23 @@ export async function updateParticipant(
 // 회원의 취소 신청 → 업체의 승인·거절
 // ---------------------------------------------------------------------------
 
-/** 기다리는 취소 신청이 있으면 승인·거절로 닫는다. 업체가 직접 취소했을 때도 신청을 승인으로 닫는다. */
-async function settlePendingRequest(lessonId: Types.ObjectId, pid: Types.ObjectId, status: "APPROVED" | "REJECTED") {
+/** 기다리는 취소 신청이 있으면 승인·거절로 닫는다. 업체가 직접 취소했을 때도 신청을 승인(취소)으로 닫는다. */
+async function settlePendingRequest(
+  lessonId: Types.ObjectId,
+  pid: Types.ObjectId,
+  status: "APPROVED" | "REJECTED",
+  moved?: Types.ObjectId,
+) {
   await Lesson.updateOne(
     { _id: lessonId, participants: { $elemMatch: { _id: pid, "cancelRequest.status": "PENDING" } } },
-    { $set: { "participants.$.cancelRequest.status": status, "participants.$.cancelRequest.decidedAt": new Date() } },
+    {
+      $set: {
+        "participants.$.cancelRequest.status": status,
+        "participants.$.cancelRequest.outcome": status === "REJECTED" ? null : moved ? "MOVED" : "CANCELED",
+        "participants.$.cancelRequest.movedToLessonId": moved ?? null,
+        "participants.$.cancelRequest.decidedAt": new Date(),
+      },
+    },
   );
 }
 
@@ -407,6 +423,13 @@ export async function requestCancel(
   if (lesson.startAt.getTime() <= now.getTime()) {
     throw new AppError("FORBIDDEN", "이미 시작한 레슨은 취소 신청할 수 없습니다. 아카데미에 직접 문의해 주세요.");
   }
+  let desiredStartAt: Date | null = null;
+  if (input.desiredDate && input.desiredTime) {
+    desiredStartAt = kstToUtc(input.desiredDate, input.desiredTime);
+    assertOnGrid(desiredStartAt);
+    if (desiredStartAt.getTime() <= now.getTime()) throw new AppError("VALIDATION_ERROR", "바꿀 시각은 지금 이후여야 합니다.");
+    if (desiredStartAt.getTime() === lesson.startAt.getTime()) throw new AppError("VALIDATION_ERROR", "지금 예약과 같은 시각입니다.");
+  }
   const res = await Lesson.updateOne(
     {
       _id: lessonId,
@@ -414,7 +437,9 @@ export async function requestCancel(
     },
     {
       $set: {
-        "participants.$.cancelRequest": { reason: input.reason, requestedAt: now, status: "PENDING", decidedAt: null },
+        "participants.$.cancelRequest": {
+          reason: input.reason, requestedAt: now, desiredStartAt, status: "PENDING", outcome: null, movedToLessonId: null, decidedAt: null,
+        },
       },
     },
   );
@@ -422,12 +447,19 @@ export async function requestCancel(
   return getLesson(ctx, lessonId);
 }
 
-/** 업체: 취소 신청 승인(예약 취소, 횟수 되돌림) 또는 거절(예약 유지). */
+/**
+ * 업체: 취소 신청 처리.
+ * - MOVE: 회원이 고른 시각으로 옮긴다. 혼자인 레슨은 레슨을 통째로 옮기고, 단체 레슨이면 그 회원만 빼서 새 레슨을 잡는다.
+ *   그 시각에 코트가 이미 찼으면 실패하고 신청은 그대로 남는다 (그때는 "취소만" 하고 회원과 다시 날짜를 잡는다).
+ * - APPROVE: 취소만 한다 (횟수 되돌림).
+ * - REJECT: 거절, 예약 유지.
+ */
 export async function decideCancel(
   ctx: AuthContext,
   lessonId: Types.ObjectId,
   pid: Types.ObjectId,
   input: z.infer<typeof cancelDecisionSchema>,
+  now = new Date(),
 ) {
   if (ctx.role !== "ACADEMY") throw new AppError("FORBIDDEN");
   const lesson = await Lesson.findOne({ _id: lessonId, academyId: ctx.academyId }).lean();
@@ -435,12 +467,56 @@ export async function decideCancel(
   if (!lesson || !p) throw new AppError("NOT_FOUND");
   if (p.cancelRequest?.status !== "PENDING") throw new AppError("INVALID_STATE", "기다리는 취소 신청이 없습니다.");
 
+  if (input.decision === "MOVE" && p.status === "RESERVED") {
+    const to = p.cancelRequest.desiredStartAt;
+    if (!to) throw new AppError("VALIDATION_ERROR", "회원이 고른 변경 날짜가 없습니다. 취소만 하거나 거절하세요.");
+    if (to.getTime() <= now.getTime()) {
+      throw new AppError("VALIDATION_ERROR", "회원이 고른 시각이 이미 지났습니다. 취소만 하고 회원과 다시 날짜를 잡아 주세요.");
+    }
+    const movedTo = await moveParticipant(ctx, lesson, p, to, now);
+    await settlePendingRequest(lessonId, pid, "APPROVED", movedTo);
+    return getLesson(ctx, movedTo);
+  }
   if (input.decision === "REJECT" || p.status !== "RESERVED") {
     // 이미 완료·노쇼·취소로 처리된 예약이면 신청은 거절로 닫는다.
     await settlePendingRequest(lessonId, pid, input.decision === "APPROVE" && p.status === "CANCELED" ? "APPROVED" : "REJECTED");
     return getLesson(ctx, lessonId);
   }
   return updateParticipant(ctx, lessonId, pid, { status: "CANCELED" });
+}
+
+/** 한 회원의 예약을 다른 시각으로 옮기고, 옮겨 간 레슨 id를 돌려준다. */
+async function moveParticipant(
+  ctx: AuthContext,
+  lesson: LessonDoc,
+  p: LessonDoc["participants"][number],
+  to: Date,
+  now: Date,
+): Promise<Types.ObjectId> {
+  const live = lesson.participants.filter((x) => x.status !== "CANCELED");
+  if (live.length === 1) {
+    // 혼자인 레슨: 레슨 자체를 옮긴다 (예약·길이 그대로, 코트 겹침은 updateLesson이 막는다).
+    await updateLesson(ctx, lesson._id, { date: kstDate(to), time: kstTime(to) }, now);
+    return lesson._id;
+  }
+  // 단체 레슨: 이 회원만 빼고 같은 선생님·같은 수강권으로 새 레슨을 잡는다. 실패하면 원래대로 되돌린다.
+  if (!(await flipStatus(lesson._id, p._id, ["RESERVED"], "CANCELED"))) {
+    throw new AppError("INVALID_STATE", "상태가 이미 바뀌었습니다. 새로고침 후 다시 시도하세요.");
+  }
+  await release(p.memberProductId);
+  try {
+    const created = await createLessonAt(ctx.academyId, ctx.userId, {
+      startAt: to,
+      coachId: lesson.coachId,
+      participants: [{ memberId: p.memberId, memberProductId: p.memberProductId }],
+      memo: lesson.memo,
+    }, { now });
+    return created._id;
+  } catch (err) {
+    await flipStatus(lesson._id, p._id, ["CANCELED"], "RESERVED");
+    await reserve(ctx.academyId, p.memberProductId, p.memberId, kstDate(lesson.startAt));
+    throw err;
+  }
 }
 
 /** 업체: 기다리는 취소 신청 목록 (레슨 시각 순). 이미 처리된 예약의 신청은 뺀다. */
@@ -469,6 +545,7 @@ export async function listCancelRequests(ctx: AuthContext) {
         productType: p.productType,
         reason: p.cancelRequest!.reason,
         requestedAt: p.cancelRequest!.requestedAt,
+        desiredStartAt: p.cancelRequest!.desiredStartAt,
       })),
   );
 }
@@ -643,7 +720,10 @@ async function decorate(lessons: LeanLesson[]) {
         status: p.status,
         pausedOnDate: mp ? isPausedOn(mp, date) : false,
         cancelRequest: p.cancelRequest
-          ? { reason: p.cancelRequest.reason, requestedAt: p.cancelRequest.requestedAt, status: p.cancelRequest.status, decidedAt: p.cancelRequest.decidedAt }
+          ? {
+            reason: p.cancelRequest.reason, requestedAt: p.cancelRequest.requestedAt, desiredStartAt: p.cancelRequest.desiredStartAt ?? null,
+            status: p.cancelRequest.status, outcome: p.cancelRequest.outcome ?? null, decidedAt: p.cancelRequest.decidedAt,
+          }
           : null,
       };
     });

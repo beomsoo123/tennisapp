@@ -221,13 +221,19 @@ export const CANCEL_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as co
 
 /**
  * 회원의 예약 취소 신청. 회원은 바로 취소하지 못하고 사유를 적어 신청하며, 업체가 승인하면 그때 취소된다.
+ * 회원은 바꾸고 싶은 날짜·시각(desiredStartAt)을 함께 고를 수 있다. 업체가 "변경 승인"하면 그 시각으로 옮기고
+ * (outcome MOVED), "취소만" 하면 예약을 취소한 뒤 회원과 다시 날짜를 잡는다 (outcome CANCELED).
  * 승인·거절 뒤에도 기록으로 남긴다. 거절된 뒤에는 다시 신청할 수 있다.
  */
 const cancelRequestSchema = new Schema(
   {
     reason: { type: String, required: true },
     requestedAt: { type: Date, required: true },
+    desiredStartAt: { type: Date, default: null },
     status: { type: String, enum: CANCEL_REQUEST_STATUSES, default: "PENDING" },
+    outcome: { type: String, enum: ["CANCELED", "MOVED", null], default: null },
+    /** 변경 승인으로 옮겨 간 레슨 (혼자인 레슨은 같은 레슨, 단체면 새 레슨) */
+    movedToLessonId: { type: ObjectId, default: null },
     decidedAt: { type: Date, default: null },
   },
   { _id: false },

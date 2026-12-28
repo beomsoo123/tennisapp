@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { CancelDecisionButtons, type CancelDecision, DECISION_DONE, DesiredSlot } from "@/components/cancelRequest";
 import { useToast } from "@/components/toast";
 import { useLoad } from "@/components/useLoad";
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonScreen } from "@/components/ui";
@@ -12,6 +13,8 @@ import {
 interface CancelRequestRow {
   lessonId: string; participantId: string; startAt: string; endAt: string; coachName: string;
   memberId: string; memberName: string; productName: string; productType: string | null; reason: string; requestedAt: string;
+  /** 회원이 고른 바꿀 시각 */
+  desiredStartAt: string | null;
 }
 
 interface Summary {
@@ -93,19 +96,19 @@ export default function DashboardPage() {
 }
 
 /**
- * 회원 취소 신청: 회원이 적은 사유를 보고 승인(예약 취소, 횟수 되돌림)하거나 거절(예약 유지)한다.
+ * 회원 취소·변경 신청: 회원이 적은 사유와 바꾸고 싶은 시각을 보고
+ * 변경 승인(그 시각으로 자동 이동) · 취소만(횟수 되돌림, 회원과 다시 날짜 잡기) · 거절(예약 유지) 중 하나로 처리한다.
  * 기다리는 신청이 없으면 빈 상태를 보여 준다.
  */
 function CancelRequestsCard({ rows, onChanged }: { rows: CancelRequestRow[]; onChanged: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function decide(r: CancelRequestRow, decision: "APPROVE" | "REJECT") {
-    if (decision === "APPROVE" && !confirm(`${r.memberName} 회원의 예약을 취소할까요? 횟수는 되돌아갑니다.`)) return;
+  async function decide(r: CancelRequestRow, decision: CancelDecision) {
     setBusy(r.participantId);
     try {
       await api(`/api/lessons/${r.lessonId}/participants/${r.participantId}/cancel-request`, { method: "PATCH", json: { decision } });
-      toast(decision === "APPROVE" ? "예약을 취소했습니다" : "취소 신청을 거절했습니다");
+      toast(DECISION_DONE[decision]);
       onChanged();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -117,11 +120,11 @@ function CancelRequestsCard({ rows, onChanged }: { rows: CancelRequestRow[]; onC
   return (
     <Card>
       <div className="mb-2 flex items-center gap-2">
-        <h2 className="text-lg font-bold tracking-tight">취소 신청</h2>
+        <h2 className="text-lg font-bold tracking-tight">취소·변경 신청</h2>
         {rows.length > 0 && <Badge tone="amber">{rows.length}건</Badge>}
       </div>
       {rows.length === 0 ? (
-        <EmptyState icon="check" title="기다리는 취소 신청이 없어요" description="회원이 예약 취소를 신청하면 사유와 함께 여기에 보입니다." />
+        <EmptyState icon="check" title="기다리는 신청이 없어요" description="회원이 예약 취소·변경을 신청하면 사유와 바꾸고 싶은 날짜가 여기에 보입니다." />
       ) : (
         <ul className="divide-y divide-zinc-100">
           {rows.map((r) => {
@@ -136,10 +139,9 @@ function CancelRequestsCard({ rows, onChanged }: { rows: CancelRequestRow[]; onC
                   </span>
                 </div>
                 <p className="whitespace-pre-wrap rounded-xl bg-zinc-50 p-4 text-[15px] text-zinc-800">{r.reason}</p>
-                <div className="flex justify-end gap-2">
-                  <Button variant="secondary" size="sm" disabled={busy === r.participantId} onClick={() => decide(r, "REJECT")}>거절</Button>
-                  <Button variant="danger" size="sm" disabled={busy === r.participantId} onClick={() => decide(r, "APPROVE")}>취소 승인</Button>
-                </div>
+                <DesiredSlot iso={r.desiredStartAt} />
+                <CancelDecisionButtons memberName={r.memberName} desiredStartAt={r.desiredStartAt}
+                  busy={busy === r.participantId} onDecide={(d) => decide(r, d)} />
               </li>
             );
           })}

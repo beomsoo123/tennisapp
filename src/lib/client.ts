@@ -100,7 +100,13 @@ export interface CalParticipant {
   /** 회원의 취소 신청. 업체가 승인해야 취소된다. */
   cancelRequest?: CancelRequest | null;
 }
-export interface CancelRequest { reason: string; requestedAt: string; status: "PENDING" | "APPROVED" | "REJECTED"; decidedAt: string | null }
+export interface CancelRequest {
+  reason: string; requestedAt: string; status: "PENDING" | "APPROVED" | "REJECTED"; decidedAt: string | null;
+  /** 회원이 고른 바꿀 시각 */
+  desiredStartAt: string | null;
+  /** 승인 결과: 취소만(CANCELED) 또는 그 시각으로 변경(MOVED) */
+  outcome: "CANCELED" | "MOVED" | null;
+}
 export interface CalLesson {
   _id: string; startAt: string; endAt: string; status?: string; memo?: string;
   coach?: { _id: string; name: string }; participants?: CalParticipant[];

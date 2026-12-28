@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { AvailabilityModal } from "@/components/calendar/availability";
+import { CancelDecisionButtons, type CancelDecision, DECISION_DONE, DesiredSlot, slotLabel } from "@/components/cancelRequest";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { Badge, Button, cx, ErrorText, Field, Input, Modal, Select, Textarea } from "@/components/ui";
@@ -193,9 +195,9 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
     COMPLETED: "완료 처리했습니다", NO_SHOW: "노쇼 처리했습니다", CANCELED: "예약을 취소했습니다",
   };
   /** 업체: 회원의 취소 신청 승인·거절 */
-  const decide = (pid: string, decision: "APPROVE" | "REJECT") =>
+  const decide = (pid: string, decision: CancelDecision) =>
     run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${pid}/cancel-request`, { method: "PATCH", json: { decision } }),
-      decision === "APPROVE" ? "취소 신청을 승인했습니다" : "취소 신청을 거절했습니다");
+      DECISION_DONE[decision]);
   const setStatus = (pid: string, status: string) =>
     run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${pid}`, { method: "PATCH", json: { status } }), STATUS_DONE[status]);
 
@@ -230,22 +232,22 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
                   {p.status === "RESERVED" && <Button variant="danger" size="sm" disabled={busy} onClick={() => setStatus(p._id, "CANCELED")}>취소</Button>}
                 </div>
               )}
-              {p.cancelRequest?.status === "PENDING" && p.status === "RESERVED" && <Badge tone="amber">취소 신청 중</Badge>}
+              {p.cancelRequest?.status === "PENDING" && p.status === "RESERVED" && <Badge tone="amber">{p.cancelRequest.desiredStartAt ? "변경 신청 중" : "취소 신청 중"}</Badge>}
               {isAcademy && p.status === "RESERVED" && p.cancelRequest?.status === "PENDING" && (
                 <div className="flex w-full flex-col gap-2 rounded-xl bg-amber-50 p-4">
-                  <p className="text-xs font-medium text-amber-800">회원 취소 신청 · {formatRequestedAt(p.cancelRequest.requestedAt)}</p>
+                  <p className="text-xs font-medium text-amber-800">회원 {p.cancelRequest.desiredStartAt ? "변경" : "취소"} 신청 · {formatRequestedAt(p.cancelRequest.requestedAt)}</p>
                   <p className="whitespace-pre-wrap text-[15px] text-zinc-800">{p.cancelRequest.reason}</p>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => decide(p._id, "REJECT")}>거절</Button>
-                    <Button variant="danger" size="sm" disabled={busy}
-                      onClick={() => confirm(`${p.memberName} 회원의 예약을 취소할까요? 횟수는 되돌아갑니다.`) && decide(p._id, "APPROVE")}>취소 승인</Button>
-                  </div>
+                  <DesiredSlot iso={p.cancelRequest.desiredStartAt} />
+                  <CancelDecisionButtons memberName={p.memberName} desiredStartAt={p.cancelRequest.desiredStartAt} busy={busy}
+                    onDecide={(d) => decide(p._id, d)} />
                 </div>
               )}
               {!isAcademy && p.status === "RESERVED" && (
                 <MemberCancelRequest participant={p} disabled={busy} started={new Date(data.startAt).getTime() <= openedAt}
-                  onSubmit={(reason) => run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${p._id}/cancel-request`,
-                    { method: "POST", json: { reason } }), "취소 신청을 보냈습니다. 아카데미에서 확인하면 취소됩니다.")} />
+                  minutes={Math.round((new Date(data.endAt).getTime() - new Date(data.startAt).getTime()) / 60_000)}
+                  currentStartAt={data.startAt}
+                  onSubmit={(body) => run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${p._id}/cancel-request`,
+                    { method: "POST", json: body }), "신청을 보냈습니다. 아카데미에서 확인하면 반영됩니다.")} />
               )}
             </li>
           ))}
@@ -308,21 +310,29 @@ function formatRequestedAt(iso: string) {
 }
 
 /**
- * 회원: 예약 취소 신청. 정기형·쿠폰형 모두 신청할 수 있고, 바로 취소되지 않는다.
- * 사유를 적어 보내면 업체 계정에서 사유를 보고 승인(취소)하거나 거절한다.
+ * 회원: 예약 취소·변경 신청. 정기형·쿠폰형 모두 신청할 수 있고, 바로 바뀌지 않는다.
+ * 사유(필수)와 바꾸고 싶은 날짜·시각(선택, 가능 시간에서 고른다)을 보내면, 업체가 보고
+ * 변경 승인(그 시각으로 자동 이동) · 취소만(회원과 다시 날짜를 잡음) · 거절 중 하나로 처리한다.
  */
-function MemberCancelRequest({ participant, disabled, started, onSubmit }: {
-  participant: CalParticipant; disabled: boolean; started: boolean; onSubmit: (reason: string) => Promise<boolean>;
+function MemberCancelRequest({ participant, disabled, started, minutes, currentStartAt, onSubmit }: {
+  participant: CalParticipant; disabled: boolean; started: boolean; minutes: number; currentStartAt: string;
+  onSubmit: (body: { reason: string; desiredDate?: string; desiredTime?: string }) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [desired, setDesired] = useState<{ date: string; time: string } | null>(null);
+  const [finding, setFinding] = useState(false);
   const req = participant.cancelRequest;
 
   if (req?.status === "PENDING") {
     return (
       <div className="flex w-full flex-col gap-2 rounded-xl bg-amber-50 p-4">
-        <p className="text-sm font-semibold text-amber-800">취소 신청을 보냈어요</p>
-        <p className="text-xs text-amber-800">아카데미에서 확인하면 취소됩니다. 그 전까지 예약은 그대로 있어요.</p>
+        <p className="text-sm font-semibold text-amber-800">{req.desiredStartAt ? "변경 신청을 보냈어요" : "취소 신청을 보냈어요"}</p>
+        <p className="text-xs text-amber-800">
+          {req.desiredStartAt
+            ? `아카데미에서 확인하면 ${slotLabel(req.desiredStartAt)}로 바뀝니다. 그 시간이 안 되면 취소된 뒤 아카데미에서 연락드려요.`
+            : "아카데미에서 확인하면 취소됩니다. 그 전까지 예약은 그대로 있어요."}
+        </p>
         <p className="whitespace-pre-wrap text-sm text-zinc-700">사유: {req.reason}</p>
       </div>
     );
@@ -332,26 +342,64 @@ function MemberCancelRequest({ participant, disabled, started, onSubmit }: {
     return (
       <div className="flex w-full flex-col gap-2">
         {req?.status === "REJECTED" && (
-          <p className="rounded-xl bg-zinc-50 p-4 text-xs text-zinc-600">지난 취소 신청은 아카데미에서 받아들이지 않았어요. 필요하면 다시 신청할 수 있어요.</p>
+          <p className="rounded-xl bg-zinc-50 p-4 text-xs text-zinc-600">지난 신청은 아카데미에서 받아들이지 않았어요. 필요하면 다시 신청할 수 있어요.</p>
         )}
-        <Button variant="secondary" disabled={disabled} onClick={() => setOpen(true)}>예약 취소 신청</Button>
+        <Button variant="secondary" disabled={disabled} onClick={() => setOpen(true)}>예약 변경·취소 신청</Button>
       </div>
     );
   }
+  const close = () => { setOpen(false); setReason(""); setDesired(null); };
   return (
-    <form className="flex w-full flex-col gap-2 rounded-xl bg-zinc-50 p-4"
-      onSubmit={(e) => { e.preventDefault(); if (reason.trim()) onSubmit(reason.trim()).then((ok) => ok && setOpen(false)); }}>
-      <p className="text-sm font-semibold">아카데미에 취소를 신청합니다</p>
-      <p className="text-xs text-zinc-500">바로 취소되지 않고, 아카데미에서 사유를 확인한 뒤 취소됩니다.</p>
+    <>
+    <form className="flex w-full flex-col gap-6 rounded-xl bg-zinc-50 p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!reason.trim()) return;
+        onSubmit({ reason: reason.trim(), ...(desired ? { desiredDate: desired.date, desiredTime: desired.time } : {}) })
+          .then((ok) => ok && close());
+      }}>
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-semibold">아카데미에 변경·취소를 신청합니다</p>
+        <p className="text-xs text-zinc-500">바로 바뀌지 않고, 아카데미에서 확인한 뒤 반영됩니다.</p>
+      </div>
       <Field label="취소 사유">
         <Textarea autoFocus required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)}
           placeholder="예) 출장이 잡혀서 이날은 못 갈 것 같아요" />
       </Field>
+      <div className="flex flex-col gap-2">
+        <p className="text-[13px] font-medium text-zinc-600">바꾸고 싶은 날짜 <span className="font-normal text-zinc-500">(선택)</span></p>
+        {desired ? (
+          <div className="flex items-center gap-2 rounded-xl bg-white p-4">
+            <p className="flex-1 text-[15px] font-semibold">{slotLabel(`${desired.date}T${desired.time}:00+09:00`)}</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setFinding(true)}>다시 고르기</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setDesired(null)}>지우기</Button>
+          </div>
+        ) : (
+          <Button type="button" variant="secondary" onClick={() => setFinding(true)}>가능한 시간에서 고르기</Button>
+        )}
+        <p className="text-xs text-zinc-500">
+          {desired
+            ? "아카데미가 확인하면 이 시간으로 자동으로 바뀝니다. 안 되면 취소된 뒤 아카데미와 다시 날짜를 잡아요."
+            : "고르지 않으면 취소만 신청하고, 날짜는 아카데미와 다시 잡아요."}
+        </p>
+      </div>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={() => { setOpen(false); setReason(""); }}>닫기</Button>
-        <Button type="submit" variant="danger" disabled={disabled || !reason.trim()}>취소 신청 보내기</Button>
+        <Button type="button" variant="ghost" onClick={close}>닫기</Button>
+        <Button type="submit" variant={desired ? "primary" : "danger"} disabled={disabled || !reason.trim()}>
+          {desired ? "변경 신청 보내기" : "취소 신청 보내기"}
+        </Button>
       </div>
     </form>
+      {finding && (
+        <AvailabilityModal lengths={[minutes]} defaultMinutes={minutes} title="바꿀 시간 고르기"
+          onClose={() => setFinding(false)}
+          onPick={(date, time) => {
+            setFinding(false);
+            // 지금 예약과 같은 시각은 고를 필요가 없다
+            if (`${date}T${time}` !== `${kstDate(currentStartAt)}T${kstTime(currentStartAt)}`) setDesired({ date, time });
+          }} />
+      )}
+    </>
   );
 }
 
