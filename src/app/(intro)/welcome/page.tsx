@@ -2,6 +2,7 @@
 import { Icon } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { FlowTransition } from "@/components/transition";
 import { Button, cx } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
 import { hideIntro, homePath, shouldAskPermission } from "@/lib/intro";
@@ -39,49 +40,51 @@ export default function WelcomePage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <div className="flex justify-end">
-        <Button variant="ghost" size="sm" onClick={finish}>건너뛰기</Button>
-      </div>
+    <FlowTransition>
+      <div className="flex flex-1 flex-col gap-6">
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" onClick={finish}>건너뛰기</Button>
+        </div>
 
-      <div ref={trackRef} onScroll={onScroll}
-        className="-mx-6 flex flex-1 snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        aria-roledescription="소개 장면" aria-live="polite">
-        {SLIDES.map((s, i) => (
-          <section key={s.title} aria-hidden={i !== index}
-            className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-6 px-6 text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element -- 작은 SVG라 최적화할 것이 없다 */}
-            <img src={s.image} alt="" width={128} height={128} className="h-32 w-32 drop-shadow-[0_8px_16px_rgba(30,107,71,0.18)]" />
-            <div className="flex flex-col gap-2">
-              <h1 className="text-2xl font-bold tracking-tight">{s.title}</h1>
-              <p className="whitespace-pre-line text-[15px] text-zinc-500">{s.body}</p>
-            </div>
-          </section>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-6">
-        <div className="flex justify-center gap-2" role="tablist" aria-label="소개 장면">
+        <div ref={trackRef} onScroll={onScroll}
+          className="-mx-6 flex flex-1 snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          aria-roledescription="소개 장면" aria-live="polite">
           {SLIDES.map((s, i) => (
-            <button key={s.title} type="button" role="tab" aria-selected={i === index} aria-label={`${i + 1}번째 장면`}
-              onClick={() => goTo(i)} className="flex h-12 w-12 items-center justify-center">
-              <span className={cx("h-2 rounded-full transition-all", i === index ? "w-6 bg-emerald-600" : "w-2 bg-zinc-300")} />
-            </button>
+            <section key={s.title} aria-hidden={i !== index}
+              className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-6 px-6 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 작은 SVG라 최적화할 것이 없다 */}
+              <img src={s.image} alt="" width={128} height={128} className="h-32 w-32 drop-shadow-[0_8px_16px_rgba(30,107,71,0.18)]" />
+              <div className="flex flex-col gap-2">
+                <h1 className="text-2xl font-bold tracking-tight">{s.title}</h1>
+                <p className="whitespace-pre-line text-[15px] text-zinc-500">{s.body}</p>
+              </div>
+            </section>
           ))}
         </div>
-        <div className="flex flex-col gap-2">
-          <Button size="lg" onClick={() => (last ? finish() : goTo(index + 1))}>{last ? "시작하기" : "다음"}</Button>
-          <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 text-sm font-medium text-zinc-500">
-            <input type="checkbox" className="peer sr-only" checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} />
-            <span aria-hidden className={cx("flex h-6 w-6 items-center justify-center rounded-lg border-2 transition peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500",
-              dontShow ? "border-[#1E6B47] bg-[#1E6B47] text-white" : "border-zinc-300 text-transparent")}>
-              <Icon name="tick" size={16} />
-            </span>
-            앞으로 이 화면 보지 않기
-          </label>
+
+        <div className="flex flex-col gap-6">
+          <div className="flex justify-center gap-2" role="tablist" aria-label="소개 장면">
+            {SLIDES.map((s, i) => (
+              <button key={s.title} type="button" role="tab" aria-selected={i === index} aria-label={`${i + 1}번째 장면`}
+                onClick={() => goTo(i)} className="flex h-12 w-12 items-center justify-center">
+                <span className={cx("h-2 rounded-full transition-all", i === index ? "w-6 bg-emerald-600" : "w-2 bg-zinc-300")} />
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2">
+            <Button size="lg" onClick={() => (last ? finish() : goTo(index + 1))}>{last ? "시작하기" : "다음"}</Button>
+            <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 text-sm font-medium text-zinc-500">
+              <input type="checkbox" className="peer sr-only" checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} />
+              <span aria-hidden className={cx("flex h-6 w-6 items-center justify-center rounded-lg border-2 transition peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500",
+                dontShow ? "border-[#1E6B47] bg-[#1E6B47] text-white" : "border-zinc-300 text-transparent")}>
+                <Icon name="tick" size={16} />
+              </span>
+              앞으로 이 화면 보지 않기
+            </label>
+          </div>
         </div>
       </div>
-    </div>
+    </FlowTransition>
   );
 }
 

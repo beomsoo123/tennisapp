@@ -47,7 +47,23 @@
   }
 }
 
+/* 첫 화면 흐름의 화면 전환 (components/transition.tsx) */
+::view-transition-old(.flow-out) {
+  animation: 180ms ease-in both flow-fade reverse, 220ms ease-in both flow-slide-out;
+}
+::view-transition-new(.flow-in) {
+  animation: 260ms ease-out 120ms both flow-fade, 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both flow-slide-in;
+}
+::view-transition-old(.splash-out) {
+  animation: 260ms ease-in both flow-fade reverse, 260ms ease-in both splash-grow;
+}
+@keyframes flow-fade { from { opacity: 0; } }
+@keyframes flow-slide-out { to { transform: translateX(-32px); } }
+@keyframes flow-slide-in { from { transform: translateX(32px); } }
+@keyframes splash-grow { to { transform: scale(1.04); } }
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation: none !important; }
   .animate-shake, .animate-toast-in, .animate-toast-out, .animate-splash-in, .animate-shimmer { animation: none; }
 }
 
