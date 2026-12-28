@@ -1,8 +1,9 @@
 "use client";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
-import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, RangeSlider, SegmentedControl, Stepper } from "@/components/ui";
+import { useState } from "react";
+import { useLoad } from "@/components/useLoad";
+import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Field, Input, Modal, PageHeader, RangeSlider, SegmentedControl, Skeleton, Stepper } from "@/components/ui";
 import { api, errorMessage, PRODUCT_TYPE_LABEL, won } from "@/lib/client";
 
 interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; periodDays: number | null; validDays: number | null; status: string }
@@ -10,21 +11,34 @@ interface Product { _id: string; name: string; type: string; totalCount: number;
 export default function ProductsPage() {
   const toast = useToast();
   const { me } = useSession();
-  const [items, setItems] = useState<Product[] | null>(null);
+  const { data: items, error: loadError, loading, reload } = useLoad(() => api<Product[]>("/api/products"), []);
+  /** 버튼 작업(활성화 등)이 실패했을 때 */
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
-  const load = useCallback(() => api<Product[]>("/api/products").then(setItems).catch((e) => setError(errorMessage(e))), []);
-  useEffect(() => { load(); }, [load]);
+  const load = reload;
 
   return (
     <>
       <PageHeader title="수강 상품" action={<Button onClick={() => setEditing("new")}>+ 상품 등록</Button>} />
       <ErrorText error={error} />
+      {loadError && !items ? <ErrorState message={loadError} onRetry={reload} /> : (
       <Card flush>
-        {items?.length === 0 ? <Empty>등록된 상품이 없습니다.</Empty> : (
+        {!items && loading ? (
+          <div role="status" aria-label="불러오는 중">
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="flex items-center gap-4 border-b border-zinc-100 p-4 last:border-b-0">
+                <div className="flex flex-1 flex-col gap-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-4 w-40" /></div>
+                <Skeleton className="h-12 w-16" />
+              </div>
+            ))}
+          </div>
+        ) : items?.length === 0 ? (
+          <EmptyState icon="🎟️" title="아직 상품이 없어요" description="쿠폰형·정기형 상품을 만들면 회원에게 결제 등록할 수 있습니다."
+            action={<Button size="sm" onClick={() => setEditing("new")}>상품 등록</Button>} />
+        ) : (
           <ul className="divide-y divide-zinc-100">
             {items?.map((p) => (
-              <li key={p._id} className="flex flex-wrap items-center gap-2 px-5 py-4">
+              <li key={p._id} className="flex flex-wrap items-center gap-2 px-4 py-4">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{p.name}</p>
                   <p className="text-sm text-zinc-500">
@@ -45,7 +59,8 @@ export default function ProductsPage() {
           </ul>
         )}
       </Card>
-      <p className="mt-2 text-xs text-zinc-500">상품을 바꿔도 이미 결제된 수강권에는 영향이 없습니다. 비활성 상품은 새로 결제할 수 없습니다.</p>
+      )}
+      <p className="mt-2 px-4 text-xs text-zinc-500">상품을 바꿔도 이미 결제된 수강권에는 영향이 없습니다. 비활성 상품은 새로 결제할 수 없습니다.</p>
       {editing && <ProductModal product={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </>
   );
@@ -91,7 +106,7 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
 
   return (
     <Modal open onClose={onClose} title={product ? "상품 수정" : "상품 등록"}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} className="space-y-6">
         <Field label="상품명"><Input required value={f.name} onChange={set("name")} placeholder="예: 레슨 10회권" /></Field>
         <Field label="종류" hint={f.type === "COUPON" ? "회원이 달력에서 직접 예약합니다." : "업체가 요일·시간을 정해 등록합니다."}>
           <SegmentedControl label="종류" value={f.type} disabled={Boolean(product)}
@@ -102,7 +117,7 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
           <SegmentedControl label="레슨 길이" value={String(minutes)} onChange={(v) => setMinutes(Number(v))}
             options={me.rules.lessonLengths.map((n) => ({ value: String(n), label: `${n}분` }))} />
         </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-6 sm:grid-cols-2">
           <Field label="총 횟수">
             <Stepper label="총 횟수" unit="회" min={1} max={200} value={Number(f.totalCount) || 1}
               onChange={(n) => setF({ ...f, totalCount: String(n) })} />

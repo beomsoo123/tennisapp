@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
-import { Card, ErrorText, PageHeader, Stepper } from "@/components/ui";
+import { Card, ErrorState, ErrorText, PageHeader, Skeleton, SkeletonScreen, Stepper } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
 
 interface Settings {
@@ -14,7 +14,7 @@ function Toggle({ label, desc, checked, disabled, onChange }: {
   label: string; desc?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-3 py-3">
+    <label className="flex items-center justify-between gap-2 py-4">
       <span>
         <span className="block text-sm font-medium">{label}</span>
         {desc && <span className="block text-xs text-zinc-500">{desc}</span>}
@@ -30,7 +30,12 @@ export default function SettingsPage() {
   const toast = useToast();
   const [s, setS] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api<Settings>("/api/me/notification-settings").then(setS).catch((e) => setError(errorMessage(e))); }, []);
+  /** 처음 불러오기에 실패했는지 (저장 실패는 error로 따로 보여 준다) */
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    api<Settings>("/api/me/notification-settings").then((v) => { setS(v); setLoadFailed(null); }).catch((e) => setLoadFailed(errorMessage(e)));
+  }, [attempt]);
 
   async function patch(p: Partial<Settings>) {
     setS((cur) => (cur ? { ...cur, ...p } : cur));
@@ -51,7 +56,15 @@ export default function SettingsPage() {
     soon.current = setTimeout(() => patch(p), 700);
   }
 
-  if (!s) return error ? <ErrorText error={error} /> : <p className="text-sm text-zinc-500">불러오는 중…</p>;
+  if (!s && loadFailed) return (<><PageHeader title="알림 설정" /><ErrorState message={loadFailed} onRetry={() => setAttempt((n) => n + 1)} /></>);
+  if (!s) return <SkeletonScreen>
+      <Skeleton className="ml-4 h-8 w-36" />
+      <div className="flex flex-col gap-6 rounded-3xl bg-white p-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="flex flex-col gap-2"><Skeleton className="h-4 w-16" /><Skeleton className="h-12 w-full" /></div>
+        ))}
+      </div>
+    </SkeletonScreen>;
   const off = !s.enabled;
   return (
     <>
@@ -62,7 +75,7 @@ export default function SettingsPage() {
         {me.role === "MEMBER" ? (
           <>
             <Toggle label="레슨 전날 저녁" checked={s.dayBeforeEvening} disabled={off} onChange={(v) => patch({ dayBeforeEvening: v })} />
-            <div className="pb-3">
+            <div className="pb-4">
               <Toggle label="레슨 시작 전" checked={s.beforeStart} disabled={off} onChange={(v) => patch({ beforeStart: v })} />
               <Stepper label="몇 분 전" unit="분 전" min={10} max={1440} step={10} className="ml-auto w-48"
                 value={s.beforeStartMinutes} disabled={off || !s.beforeStart}
@@ -77,7 +90,7 @@ export default function SettingsPage() {
           </>
         )}
       </Card>
-      <p className="mt-2 text-xs text-zinc-500">설정은 저장되지만, 푸시 발송 기능은 아직 연결되지 않았습니다.</p>
+      <p className="mt-2 px-4 text-xs text-zinc-500">설정은 저장되지만, 푸시 발송 기능은 아직 연결되지 않았습니다.</p>
     </>
   );
 }

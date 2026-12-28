@@ -40,10 +40,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {/* 휴대폰은 아래 메뉴 위에, 넓은 화면은 아래 가운데에 띄운다. 다크 모드는 회색 변수가 뒤집히므로 색을 직접 적는다. */}
       <div aria-live="polite" role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-5 sm:bottom-8">
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 sm:bottom-8">
         {items.map((t) => (
           <button key={t.id} type="button" onClick={() => dismiss(t.id)}
-            className={cx("pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-2xl bg-[#191f28]/95 px-4 py-3 text-left text-[15px] font-medium text-white shadow-xl backdrop-blur dark:bg-[#3a414c]/95",
+            className={cx("pointer-events-auto flex max-w-sm items-center gap-2 rounded-2xl bg-[#191f28]/95 px-4 py-4 text-left text-[15px] font-medium text-white shadow-xl backdrop-blur dark:bg-[#3a414c]/95",
               t.leaving ? "animate-toast-out" : "animate-toast-in")}>
             <span aria-hidden className={cx("flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white",
               t.tone === "success" ? "bg-emerald-500" : t.tone === "error" ? "bg-rose-500" : "bg-sky-500")}>

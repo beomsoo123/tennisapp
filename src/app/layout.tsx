@@ -1,19 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import { ToastProvider } from "@/components/toast";
+import { APP_DESCRIPTION, APP_NAME, BRAND_COLOR } from "@/lib/brand";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "테니스 레슨 관리",
-  description: "테니스 아카데미 수강권·레슨 일정 관리",
-  appleWebApp: { capable: true, title: "테니스 레슨", statusBarStyle: "default" },
+  title: APP_NAME,
+  description: APP_DESCRIPTION,
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#047857",
+  themeColor: BRAND_COLOR,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

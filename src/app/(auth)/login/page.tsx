@@ -23,9 +23,10 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ role: string }>("/api/auth/login", { method: "POST", json: { email, password } });
+      const res = await api<{ role: string; academyId: string | null }>("/api/auth/login", { method: "POST", json: { email, password } });
       toast("로그인했습니다");
-      router.replace(res.role === "ACADEMY" ? "/dashboard" : "/calendar");
+      // 아카데미에 아직 연결하지 않은 개인회원은 연결 코드부터 넣는다.
+      router.replace(res.role === "ACADEMY" ? "/dashboard" : res.academyId ? "/calendar" : "/join");
     } catch (err) {
       setError(errorMessage(err));
       // 이메일과 비밀번호 중 무엇이 틀렸는지 서버가 알려 주지 않으므로(보안상) 둘 다 흔든다.
@@ -35,7 +36,9 @@ export default function LoginPage() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
+    // 입력칸 묶음과 버튼 묶음 사이는 24, 묶음 안은 8
+    <form onSubmit={submit} className="space-y-6">
+      <div className="space-y-2">
       <FloatingInput label="이메일" type="email" autoComplete="email" required value={email}
         invalid={bad.fields.includes("email")} shake={shakeOf("email")}
         onChange={(e) => { setEmail(e.target.value); clear("email"); }} />
@@ -43,12 +46,14 @@ export default function LoginPage() {
         invalid={bad.fields.includes("password")} shake={shakeOf("password")}
         onChange={(e) => { setPassword(e.target.value); clear("password"); }} />
       <ErrorText error={error} />
-      <div className="pt-1">
-        <Button type="submit" disabled={busy} size="lg">{busy ? "로그인 중…" : "로그인"}</Button>
       </div>
-      <div className="flex justify-between px-1 pt-1 text-sm">
-        <Link href="/reset-password" className="text-zinc-500 underline-offset-2 hover:underline">비밀번호 찾기</Link>
-        <Link href="/signup" className="font-semibold text-emerald-700 underline-offset-2 hover:underline">가입하기</Link>
+      <div className="space-y-2">
+        <Button type="submit" disabled={busy} size="lg">{busy ? "로그인 중…" : "로그인"}</Button>
+      {/* 입력칸 글자와 같은 세로선(16)에서 시작한다 */}
+      <div className="flex justify-between px-4 text-sm">
+        <Link href="/reset-password" className="inline-flex min-h-12 items-center text-zinc-500 underline-offset-2 hover:underline">비밀번호 찾기</Link>
+        <Link href="/signup" className="inline-flex min-h-12 items-center font-semibold text-emerald-700 underline-offset-2 hover:underline">가입하기</Link>
+      </div>
       </div>
     </form>
   );

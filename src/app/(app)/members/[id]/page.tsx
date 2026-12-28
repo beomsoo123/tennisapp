@@ -3,7 +3,7 @@ import { useToast } from "@/components/toast";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, SegmentedControl, Select, Stepper, Tabs, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Empty, EmptyState, ErrorState, ErrorText, Field, Input, Modal, SegmentedControl, Select, Skeleton, SkeletonScreen, Stepper, Tabs, Textarea } from "@/components/ui";
 import {
   api, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, todayKst, won, WEEKDAYS,
 } from "@/lib/client";
@@ -20,7 +20,6 @@ interface Detail {
   products: Ticket[];
   lessons: { _id: string; startAt: string; coachName: string; status: string; lessonStatus: string; groupSize: number; memberProductId: string }[];
   adjustments: { _id: string; delta: number; reason: string; createdAt: string; memberProductId: string }[];
-  signupCode: { code: string; usedAt: string | null; expiresAt: string } | null;
 }
 interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; status: string; periodDays: number | null; validDays: number | null }
 type Action = { kind: "enroll" } | { kind: "pause" | "transfer" | "refund" | "adjust"; ticket: Ticket };
@@ -58,14 +57,20 @@ export default function MemberDetailPage() {
     }
   }
 
-  if (!d) return error ? <ErrorText error={error} /> : <p className="text-sm text-zinc-500">불러오는 중…</p>;
+  if (!d && error) return (
+    <div className="flex flex-col gap-6">
+      <Link href="/members" className="inline-flex min-h-12 items-center pl-4 text-sm text-zinc-500">← 회원 목록</Link>
+      <ErrorState message={error} onRetry={() => { setError(null); load(); }} />
+    </div>
+  );
+  if (!d) return <MemberDetailSkeleton />;
   const m = d.member;
   const productNames = new Map(d.products.map((p) => [p._id, p.productName]));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <Link href="/members" className="text-sm text-zinc-500">← 회원 목록</Link>
+        <Link href="/members" className="inline-flex min-h-12 items-center text-sm text-zinc-500">← 회원 목록</Link>
         <h1 className="flex-1 text-xl font-bold">{m.name}</h1>
         <Link href={`/members/${id}/edit`}><Button variant="secondary">정보 수정</Button></Link>
         <Button variant="danger" onClick={() => confirm("회원을 삭제할까요? 목록에서 숨겨지고 예정 레슨은 취소되며, 신분확인 사진은 삭제됩니다. 수강·레슨 기록은 남습니다.")
@@ -73,41 +78,38 @@ export default function MemberDetailPage() {
       </div>
       <ErrorText error={error} />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5 text-sm">
+          <dl className="grid grid-cols-[6rem_1fr] gap-y-2 text-sm">
             <dt className="text-zinc-500">연락처</dt><dd>{m.phone || "-"}</dd>
             <dt className="text-zinc-500">생년월일</dt><dd>{m.birthDate || "-"}</dd>
             <dt className="text-zinc-500">미성년자</dt><dd>{m.isMinor ? `예 · 보호자 ${m.guardianPhone}` : "아니오"}</dd>
             <dt className="text-zinc-500">실력 수준</dt><dd>{m.skillLevel || "-"}</dd>
             <dt className="text-zinc-500">목표</dt><dd>{m.goal || "-"}</dd>
             <dt className="text-zinc-500">메모</dt><dd className="whitespace-pre-wrap">{m.memo || "-"}</dd>
-            <dt className="text-zinc-500">사진 동의</dt><dd>{m.consentAt ? kstDate(String(m.consentAt)) : "미동의"}</dd>
+            <dt className="text-zinc-500">개인정보 동의</dt><dd>{m.consentAt ? kstDate(String(m.consentAt)) : "미동의"}</dd>
           </dl>
         </Card>
-        <Card className="space-y-3">
+        <Card className="space-y-2">
           <div>
-            <p className="mb-1 text-sm font-semibold">회원 계정</p>
+            <p className="mb-2 text-sm font-semibold">회원 계정</p>
             {m.hasAccount ? <Badge tone="green">연결됨</Badge> : (
               <div className="space-y-2 text-sm">
-                {d.signupCode && !d.signupCode.usedAt && (
-                  <p>가입 코드 <span className="font-mono text-base font-bold tracking-widest">{d.signupCode.code}</span>
-                    <span className="block text-xs text-zinc-500">{kstDate(d.signupCode.expiresAt)}까지 유효</span></p>
-                )}
-                <Button variant="secondary" onClick={() => act(() => api(`/api/members/${id}/signup-code`, { method: "POST" }), "가입 코드를 발급했습니다")}>
-                  {d.signupCode ? "코드 재발급" : "가입 코드 발급"}
-                </Button>
+                <Badge>계정 없음</Badge>
+                <p className="text-xs text-zinc-500">
+                  회원이 앱에 가입한 뒤 회원 목록 위의 <b>연결 코드</b>를 넣으면, 연락처가 같은 이 회원에 계정이 자동으로 연결됩니다.
+                </p>
               </div>
             )}
           </div>
           <div>
-            <p className="mb-1 text-sm font-semibold">신분확인 사진 <span className="text-xs font-normal text-zinc-500">(업체 계정만 열람)</span></p>
+            <p className="mb-2 text-sm font-semibold">신분확인 사진 <span className="text-xs font-normal text-zinc-500">(업체 계정만 열람)</span></p>
             {m.hasPhoto && (showPhoto
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={`/api/members/${id}/photo?v=${photoKey}`} alt="신분확인 사진" className="mb-2 max-h-48 rounded-2xl" />
               : <Button variant="ghost" size="sm" className="mb-2" onClick={() => setShowPhoto(true)}>사진 보기</Button>)}
             <div className="flex flex-wrap gap-2">
-              <label className="cursor-pointer rounded-xl bg-zinc-200/70 px-3.5 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-200">
+              <label className="inline-flex min-h-12 cursor-pointer items-center rounded-xl bg-zinc-200/70 px-4 text-sm font-semibold text-zinc-700 hover:bg-zinc-200">
                 {m.hasPhoto ? "사진 교체" : "사진 올리기"}
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" className="hidden"
                   onChange={(e) => {
@@ -127,12 +129,15 @@ export default function MemberDetailPage() {
       </div>
 
       <Card>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between">
           <h2 className="font-semibold">수강권</h2>
           <Button onClick={() => setAction({ kind: "enroll" })}>+ 결제 등록</Button>
         </div>
-        {d.products.length === 0 ? <Empty>수강권이 없습니다.</Empty> : (
-          <ul className="space-y-3">
+        {d.products.length === 0 ? (
+          <EmptyState icon="🎟️" title="수강권이 없어요" description="결제 등록을 하면 레슨을 잡을 수 있습니다."
+            action={<Button size="sm" onClick={() => setAction({ kind: "enroll" })}>결제 등록</Button>} />
+        ) : (
+          <ul className="space-y-2">
             {d.products.map((p) => {
               const closed = p.status === "TRANSFERRED" || p.status === "REFUNDED";
               return (
@@ -143,7 +148,7 @@ export default function MemberDetailPage() {
                     <Badge tone={p.status === "ACTIVE" ? "green" : "zinc"}>{PRODUCT_STATUS_LABEL[p.status]}</Badge>
                     {p.pausedNow && <Badge tone="amber">휴회 중</Badge>}
                   </div>
-                  <p className="mt-1 text-sm">
+                  <p className="mt-2 text-sm">
                     잔여 <b className="tabular-nums">{p.remaining}</b> / {p.totalCount}회 <span className="text-zinc-500">· {p.lessonMinutes}분 레슨</span>
                     <span className="text-zinc-500"> · 사용 {p.usedCount} · 예약 중 {p.reservedCount} · 예약 가능 {p.available}</span>
                   </p>
@@ -157,7 +162,7 @@ export default function MemberDetailPage() {
                   {p.statusReason && <p className="text-xs text-zinc-600">{p.statusReason}</p>}
                   {p.memo && <p className="text-xs text-zinc-600">메모: {p.memo}</p>}
                   {p.pauses.length > 0 && (
-                    <ul className="mt-1 space-y-0.5 text-xs text-amber-800">
+                    <ul className="mt-2 space-y-2 text-xs text-amber-800">
                       {p.pauses.map((x) => (
                         <li key={x._id}>
                           휴회 {x.startDate} ~ {x.endDate} ({x.reason}){" "}
@@ -168,7 +173,7 @@ export default function MemberDetailPage() {
                     </ul>
                   )}
                   {!closed && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <div className="mt-2 flex flex-wrap gap-2">
                       <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "adjust", ticket: p })}>수동 차감·복구</Button>
                       <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "pause", ticket: p })}>휴회</Button>
                       <Button variant="secondary" size="sm" onClick={() => setAction({ kind: "transfer", ticket: p })}>양도</Button>
@@ -193,7 +198,7 @@ export default function MemberDetailPage() {
             {d.lessons.length === 0 ? <Empty>레슨 기록이 없습니다.</Empty> : (
               <ul className="divide-y divide-zinc-100 text-sm">
                 {d.lessons.map((l) => (
-                  <li key={l._id} className="flex items-center gap-2 py-3">
+                  <li key={l._id} className="flex items-center gap-2 py-4">
                     <span className="tabular-nums">{kstDate(l.startAt)} {kstTime(l.startAt)}</span>
                     <span className="flex-1 truncate text-zinc-500">{l.coachName}{l.groupSize > 1 && ` · 단체 ${l.groupSize}명`}</span>
                     <Badge tone={l.status === "COMPLETED" ? "green" : l.status === "NO_SHOW" ? "rose" : l.status === "CANCELED" ? "zinc" : "sky"}>
@@ -209,7 +214,7 @@ export default function MemberDetailPage() {
             {d.adjustments.length === 0 ? <Empty>조정 기록이 없습니다.</Empty> : (
               <ul className="divide-y divide-zinc-100 text-sm">
                 {d.adjustments.map((a) => (
-                  <li key={a._id} className="py-3">
+                  <li key={a._id} className="py-4">
                     <span className="tabular-nums">{kstDate(a.createdAt)}</span>{" "}
                     <b className={a.delta > 0 ? "text-rose-700" : "text-emerald-700"}>{a.delta > 0 ? `${a.delta}회 차감` : `${-a.delta}회 복구`}</b>
                     <span className="text-zinc-500"> · {productNames.get(a.memberProductId)}</span>
@@ -225,6 +230,22 @@ export default function MemberDetailPage() {
       {action && <ActionModal action={action} memberId={id} onClose={() => setAction(null)}
         onDone={async () => { setAction(null); await load(); }} />}
     </div>
+  );
+}
+
+/** 불러오는 동안: 회원 정보·계정 카드, 수강권 카드, 이력 카드 자리 */
+function MemberDetailSkeleton() {
+  return (
+    <SkeletonScreen>
+      <Skeleton className="ml-4 h-8 w-40" />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="flex flex-col gap-2 rounded-3xl bg-white p-4 lg:col-span-2">
+          {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-4 w-2/3" />)}
+        </div>
+        <div className="flex flex-col gap-2 rounded-3xl bg-white p-4"><Skeleton className="h-4 w-20" /><Skeleton className="h-12 w-32" /></div>
+      </div>
+      <div className="flex flex-col gap-2 rounded-3xl bg-white p-4"><Skeleton className="h-6 w-20" /><Skeleton className="h-24 w-full" /></div>
+    </SkeletonScreen>
   );
 }
 
@@ -311,9 +332,9 @@ function ActionModal({ action, memberId, onClose, onDone }: {
 
   return (
     <Modal open onClose={onClose} title={title}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} className="space-y-6">
         {action.kind !== "enroll" && (
-          <p className="rounded-xl bg-zinc-50 px-4 py-3 text-sm">{action.ticket.productName} · 잔여 {action.ticket.remaining}회 (예약 가능 {action.ticket.available}회)</p>
+          <p className="rounded-xl bg-zinc-50 px-4 py-4 text-sm">{action.ticket.productName} · 잔여 {action.ticket.remaining}회 (예약 가능 {action.ticket.available}회)</p>
         )}
         {action.kind === "enroll" && (
           <>
@@ -326,7 +347,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
                 {products.map((p) => <option key={p._id} value={p._id}>[{PRODUCT_TYPE_LABEL[p.type]}] {p.name} · {p.totalCount}회{p.lessonMinutes ? ` · ${p.lessonMinutes}분` : ""} · {won(p.price)}</option>)}
               </Select>
             </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-6">
               <Field label="결제일"><Input type="date" required value={f.paidAt} onChange={set("paidAt")} /></Field>
               <Field label="결제 수단">
                 <Select value={f.paymentMethod ?? ""} onChange={set("paymentMethod")}>
@@ -339,14 +360,14 @@ function ActionModal({ action, memberId, onClose, onDone }: {
               <Input type="number" min={0} value={f.pricePaid ?? ""} onChange={set("pricePaid")} />
             </Field>
             {product?.type === "FIXED_SCHEDULE" && (
-              <div className="space-y-3 rounded-2xl bg-sky-50 p-4">
+              <div className="space-y-2 rounded-2xl bg-sky-50 p-4">
                 <p className="text-sm text-sky-900">
                   정기형: 시작일부터 {product.periodDays}일 안에서 고른 요일로 {product.totalCount}회 레슨을 만듭니다.
                   {pickedDays.length > 1 && ` (주 ${pickedDays.length}회)`}
                 </p>
                 <div>
-                  <p className="mb-1 text-sm font-medium text-zinc-700">요일 <span className="font-normal text-zinc-500">· 주 2회면 두 요일을 고르세요</span></p>
-                  <div className="flex gap-1">
+                  <p className="mb-2 text-sm font-medium text-zinc-700">요일 <span className="font-normal text-zinc-500">· 주 2회면 두 요일을 고르세요</span></p>
+                  <div className="flex gap-2">
                     {WEEKDAYS.map((w, i) => (
                       <button key={w} type="button" aria-pressed={i in slots} onClick={() => toggleDay(i)}
                         className={`h-10 flex-1 rounded-xl border text-sm ${i in slots ? "border-emerald-600 bg-emerald-600 font-semibold text-white" : "border-zinc-200 bg-white text-zinc-700"}`}>
@@ -361,7 +382,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
                       onChange={(e) => setSlots({ ...slots, [w]: e.target.value })} />
                   </Field>
                 ))}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-6">
                   <Field label="시작일"><Input type="date" value={f.startsOn} onChange={set("startsOn")} /></Field>
                   <Field label="선생님">
                     <Select value={f.coachId ?? coaches[0]?._id ?? ""} onChange={set("coachId")}>
@@ -376,7 +397,7 @@ function ActionModal({ action, memberId, onClose, onDone }: {
         )}
         {action.kind === "pause" && (
           <>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-6">
               <Field label="시작일"><Input type="date" required value={f.startDate} onChange={set("startDate")} /></Field>
               <Field label="종료일"><Input type="date" required value={f.endDate} onChange={set("endDate")} /></Field>
             </div>

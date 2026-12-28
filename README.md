@@ -1,4 +1,4 @@
-# tennisapp — 테니스 레슨 일정관리
+# 코트노트 (tennisapp) — 테니스 레슨 일정관리
 
 테니스 아카데미가 회원의 수강권 잔여 횟수와 레슨 일정을 관리하는 웹 앱입니다.
 명세: [`lund/tennisapp_v0.3.md`](lund/tennisapp_v0.3.md)
@@ -25,7 +25,7 @@ npm run dev                    # http://localhost:3000
 | `npm run lint` / `npm run typecheck` | 정적 검사 |
 
 처음 쓸 때: `/signup`에서 **업체 가입** → 선생님 추가 → 상품 등록 → 회원 등록 → 회원 상세에서 수강권 결제 등록 → 캘린더에서 레슨 등록.
-회원 계정은 회원 상세에서 **가입 코드**를 발급해 회원에게 주면, 회원이 `/signup`의 회원 가입 탭에서 만듭니다.
+회원은 `/signup`의 **개인 회원** 탭에서 가입한 뒤, 아카데미에서 받은 **6자리 연결 코드**(회원 목록 맨 위에 있음)를 입력하면 그 아카데미 회원으로 자동 등록됩니다. 업체가 미리 등록해 둔 회원과 연락처가 같으면 그 회원에 계정이 연결됩니다.
 
 ## 배포 (Vercel)
 
@@ -52,7 +52,8 @@ src/
       memberProducts.ts  예약 중 횟수·차감의 원자적 연산 (BR-4, BR-5, BR-8, BR-9)
       lessons.ts         레슨 생성·수정·참여자 상태, 코트 겹침 (BR-6, BR-7, BR-13)
       enrollments.ts     결제 등록, 정기 레슨 생성, 휴회·양도·환불, 수동 조정
-      members.ts         회원, 가입 코드, 신분확인 사진
+      members.ts         회원, 신분확인 사진
+      join.ts            개인회원 ↔ 아카데미 연결 코드
       auth.ts            가입, 로그인 잠금, 비밀번호 재설정
     models.ts        Mongoose 스키마
     time.ts          UTC 저장 / KST 표시 변환

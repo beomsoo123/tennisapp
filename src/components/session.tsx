@@ -35,5 +35,5 @@ export function useSession() {
 }
 
 export function SessionLoading() {
-  return <p className="p-8 text-center text-sm text-zinc-500">불러오는 중…</p>;
+  return <p className="p-6 text-center text-sm text-zinc-500">불러오는 중…</p>;
 }

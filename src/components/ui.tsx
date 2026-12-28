@@ -9,11 +9,15 @@ export function cx(...c: (string | false | null | undefined)[]) {
 }
 
 /** 크기 클래스는 className으로 덮어쓰면 CSS 순서에 따라 안 먹을 수 있으므로 size로 고른다. */
+/**
+ * 모든 버튼은 터치 영역이 48px(min-h-12) 이상이다. 높이는 패딩이 아니라 min-h로 정해 여백 규칙(8·16·24)을 지킨다.
+ * sm은 글자만 작고 높이는 같다.
+ */
 const BUTTON_SIZE = {
-  sm: "rounded-lg px-2.5 py-1.5 text-xs",
-  md: "rounded-xl px-4 py-2.5 text-[15px]",
-  lg: "w-full rounded-2xl px-4 py-4 text-[16px]",
-  icon: "rounded-xl px-3 py-2.5 text-[15px]",
+  sm: "min-h-12 rounded-xl px-4 text-sm",
+  md: "min-h-12 rounded-xl px-4 text-[15px]",
+  lg: "min-h-14 w-full rounded-2xl px-4 text-[16px]",
+  icon: "min-h-12 min-w-12 rounded-xl px-4 text-[15px]",
 } as const;
 
 export function Button({
@@ -38,14 +42,14 @@ export function Button({
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[13px] font-medium text-zinc-600">{label}</span>
+      <span className="mb-2 block text-[13px] font-medium text-zinc-600">{label}</span>
       {children}
-      {hint && <span className="mt-1.5 block text-xs text-zinc-500">{hint}</span>}
+      {hint && <span className="mt-2 block text-xs text-zinc-500">{hint}</span>}
     </label>
   );
 }
 
-const inputCls = "w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-[16px] sm:text-[15px] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15";
+const inputCls = "min-h-12 w-full rounded-xl border border-zinc-200 bg-white px-4 py-2 text-[16px] sm:text-[15px] text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputCls, props.className)} />;
@@ -61,12 +65,12 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
 
 /** flush: 안쪽 여백 없이 목록을 카드 끝까지 채울 때. className의 p-0은 기본 여백을 이기지 못하므로 따로 둔다. */
 export function Card({ children, className, flush }: { children: ReactNode; className?: string; flush?: boolean }) {
-  return <div className={cx("rounded-3xl bg-white", flush ? "overflow-hidden" : "p-5 sm:p-6", className)}>{children}</div>;
+  return <div className={cx("rounded-3xl bg-white", flush ? "overflow-hidden" : "p-4", className)}>{children}</div>;
 }
 
 export function ErrorText({ error }: { error?: string | null }) {
   if (!error) return null;
-  return <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-600">{error}</p>;
+  return <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm font-medium text-rose-600">{error}</p>;
 }
 
 export function Badge({ children, tone = "zinc" }: { children: ReactNode; tone?: "zinc" | "green" | "amber" | "rose" | "sky" }) {
@@ -74,25 +78,25 @@ export function Badge({ children, tone = "zinc" }: { children: ReactNode; tone?:
     zinc: "bg-zinc-100 text-zinc-600", green: "bg-emerald-50 text-emerald-700",
     amber: "bg-amber-50 text-amber-800", rose: "bg-rose-50 text-rose-600", sky: "bg-sky-50 text-sky-800",
   }[tone];
-  return <span className={cx("inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-semibold", t)}>{children}</span>;
+  return <span className={cx("inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold", t)}>{children}</span>;
 }
 
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-6" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-[28px] bg-white px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-lg sm:rounded-[28px] sm:pt-6"
+        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-[28px] bg-white px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-lg sm:rounded-[28px] sm:pt-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 휴대폰에서는 아래에서 올라오는 시트라 손잡이를 보여 준다. */}
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-zinc-200 sm:hidden" aria-hidden />
-        <div className="mb-5 flex items-center justify-between">
+        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-zinc-200 sm:hidden" aria-hidden />
+        <div className="mb-6 flex items-center justify-between">
           <h2 className="text-xl font-bold tracking-tight">{title}</h2>
-          <button aria-label="닫기" onClick={onClose} className="-mr-2 flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100">✕</button>
+          <button aria-label="닫기" onClick={onClose} className="-mr-4 flex h-12 w-12 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100">✕</button>
         </div>
         {children}
       </div>
@@ -102,15 +106,86 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
 
 export function PageHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <div className="mb-5 flex items-center justify-between gap-2 sm:mb-6">
+    <div className="mb-6 flex items-center justify-between gap-2 pl-4">
       <h1 className="text-[26px] font-bold tracking-tight text-zinc-900">{title}</h1>
       {action}
     </div>
   );
 }
 
+/** 빈 상태 (설명만 있는 짧은 버전). 제목·버튼이 필요하면 EmptyState를 쓴다. */
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-10 text-center text-[15px] text-zinc-400">{children}</p>;
+  return <EmptyState description={children} />;
+}
+
+/**
+ * 빈 상태: 보여 줄 것이 없을 때 이유와 다음 할 일을 알려 준다.
+ * 그림·제목·설명은 한 묶음(8), 버튼은 다른 묶음(24)이다.
+ */
+export function EmptyState({ icon = "🗒️", title, description, action }: {
+  icon?: string; title?: string; description?: ReactNode; action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-6 px-4 py-6 text-center">
+      <div className="flex flex-col items-center gap-2">
+        <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-2xl">{icon}</span>
+        {title && <p className="text-[16px] font-bold tracking-tight text-zinc-800">{title}</p>}
+        {description && <p className="text-sm text-zinc-500">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** 오류 상태: 불러오지 못했을 때 이유와 [다시 시도]를 보여 준다. */
+export function ErrorState({ message, onRetry, title = "불러오지 못했어요" }: {
+  message?: string | null; onRetry?: () => void; title?: string;
+}) {
+  return (
+    <div role="alert" className="flex flex-col items-center gap-6 rounded-3xl bg-white px-4 py-6 text-center">
+      <div className="flex flex-col items-center gap-2">
+        <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-2xl">⚠️</span>
+        <p className="text-[16px] font-bold tracking-tight text-zinc-800">{title}</p>
+        <p className="text-sm text-zinc-500">{message ?? "잠시 후 다시 시도해 주세요."}<br />인터넷 연결을 확인해 주세요.</p>
+      </div>
+      {onRetry && <Button variant="secondary" onClick={onRetry}>다시 시도</Button>}
+    </div>
+  );
+}
+
+/** 스켈레톤: 내용이 들어올 자리를 회색 막대로 먼저 그린다. */
+export function Skeleton({ className }: { className?: string }) {
+  return <div aria-hidden className={cx("animate-shimmer rounded-lg bg-zinc-200", className)} />;
+}
+
+/** 불러오는 동안 화면 읽기 프로그램에 알려 주는 틀 */
+export function SkeletonScreen({ children, label = "불러오는 중" }: { children: ReactNode; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex flex-col gap-6">
+      {children}
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
+/** 자주 쓰는 모양: 제목 줄 + 카드 안 목록 */
+export function SkeletonList({ rows = 4, withHeader = true }: { rows?: number; withHeader?: boolean }) {
+  return (
+    <SkeletonScreen>
+      {withHeader && <Skeleton className="ml-4 h-8 w-32" />}
+      <div className="flex flex-col rounded-3xl bg-white">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="flex items-center gap-4 border-b border-zinc-100 p-4 last:border-b-0">
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-40" />
+            </div>
+            <Skeleton className="h-6 w-16" />
+          </div>
+        ))}
+      </div>
+    </SkeletonScreen>
+  );
 }
 
 /**
@@ -143,16 +218,16 @@ export function SegmentedControl<T extends string>({
 
   return (
     <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} onKeyDown={onKeyDown}
-      className={cx("relative grid rounded-xl bg-zinc-200/70 p-1", disabled && "opacity-60", className)}
+      className={cx("relative grid rounded-xl bg-zinc-200/70", disabled && "opacity-60", className)}
       style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
       <span aria-hidden
         className="absolute inset-y-1 left-1 rounded-lg bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(.3,1.3,.5,1)] motion-reduce:transition-none"
-        style={{ width: `calc((100% - 0.5rem) / ${n})`, transform: `translateX(${index * 100}%)` }} />
+        style={{ width: `calc(100% / ${n} - 0.5rem)`, transform: `translateX(calc(${index * 100}% + ${index * 0.5}rem))` }} />
       {options.map((o, i) => (
         <button key={o.value} type="button" role="radio" aria-checked={i === index} tabIndex={i === index ? 0 : -1}
           disabled={disabled} onClick={() => onChange(o.value)}
           className={cx("relative z-10 truncate rounded-lg font-semibold transition-colors disabled:cursor-not-allowed",
-            size === "sm" ? "px-3 py-1.5 text-sm" : "px-3 py-2 text-[15px]",
+            size === "sm" ? "h-12 px-2 text-sm" : "h-12 px-2 text-[15px]",
             i === index ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-700")}>
           {o.label}
         </button>
@@ -203,14 +278,14 @@ export function Tabs<T extends string>({
 
   return (
     <div ref={listRef} role="tablist" aria-label={label} onKeyDown={onKeyDown}
-      className={cx("relative flex gap-5 border-b border-zinc-100", className)}>
+      className={cx("relative flex gap-6 border-b border-zinc-100", className)}>
       {tabs.map((t, i) => (
         <button key={t.value} type="button" role="tab" aria-selected={i === index} tabIndex={i === index ? 0 : -1}
           onClick={() => onChange(t.value)}
-          className={cx("-mb-px pb-3 pt-1 text-[16px] font-bold tracking-tight transition-colors",
+          className={cx("-mb-px flex h-12 items-center text-[16px] font-bold tracking-tight transition-colors",
             i === index ? "text-zinc-900" : "text-zinc-400 hover:text-zinc-600")}>
           {t.label}
-          {t.count !== undefined && <span className={cx("ml-1.5 text-sm font-semibold tabular-nums", i === index ? "text-emerald-600" : "text-zinc-400")}>{t.count}</span>}
+          {t.count !== undefined && <span className={cx("ml-2 text-sm font-semibold tabular-nums", i === index ? "text-emerald-600" : "text-zinc-400")}>{t.count}</span>}
         </button>
       ))}
       {bar && (
@@ -259,7 +334,7 @@ export function FloatingInput({
           aria-invalid={bad || undefined} aria-describedby={hint ? `${inputId}-hint` : undefined}
           onInvalid={(e) => { setNativeInvalid(true); doShake(); onInvalid?.(e); }}
           onInput={() => nativeInvalid && setNativeInvalid(false)}
-          className={cx("peer h-14 w-full rounded-xl border bg-white px-4 pb-1.5 pt-5 text-[16px] text-zinc-900 outline-none transition",
+          className={cx("peer h-14 w-full rounded-xl border bg-white px-4 pb-2 pt-6 text-[16px] text-zinc-900 outline-none transition",
             "focus:ring-4", isPassword && "pr-12",
             bad ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/15" : "border-zinc-200 focus:border-emerald-500 focus:ring-emerald-500/15",
             className)} />
@@ -274,7 +349,7 @@ export function FloatingInput({
         {isPassword && (
           <button type="button" onClick={() => setVisible((v) => !v)}
             aria-label={visible ? "비밀번호 숨기기" : "비밀번호 보기"} aria-pressed={visible}
-            className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600">
+            className="absolute right-1 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
               <circle cx="12" cy="12" r="3" />
@@ -283,7 +358,7 @@ export function FloatingInput({
           </button>
         )}
       </div>
-      {hint && <p id={`${inputId}-hint`} className={cx("mt-1.5 px-1 text-xs", bad ? "text-rose-500" : "text-zinc-500")}>{hint}</p>}
+      {hint && <p id={`${inputId}-hint`} className={cx("mt-2 px-4 text-xs", bad ? "text-rose-500" : "text-zinc-500")}>{hint}</p>}
     </div>
   );
 }
@@ -328,9 +403,9 @@ export function Stepper({
 
 
   return (
-    <div role="group" aria-label={label} className={cx("flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white p-1.5", disabled && "opacity-60", className)}>
+    <div role="group" aria-label={label} className={cx("flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white p-2", disabled && "opacity-60", className)}>
       <StepButton label={`${label} 줄이기`} disabled={disabled || value <= min} onHold={() => hold(-1)} onStop={stop} onStep={() => bump(-1)}>−</StepButton>
-      <label className="flex min-w-0 flex-1 items-baseline justify-center gap-1">
+      <label className="flex min-w-0 flex-1 items-baseline justify-center gap-2">
         <input inputMode="numeric" aria-label={label} disabled={disabled}
           value={draft ?? String(value)}
           onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ""))}
@@ -359,7 +434,7 @@ function StepButton({ label, disabled, onHold, onStop, onStep, children }: {
       // 키보드(Enter/Space)로 누를 때는 pointer 이벤트가 없으므로 click으로 한 번만 바꾼다.
       onClick={(e) => { if (e.detail === 0) onStep(); }}
       onContextMenu={(e) => e.preventDefault()}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-xl font-semibold text-zinc-700 transition hover:bg-zinc-200 active:scale-95 disabled:opacity-35 disabled:active:scale-100">
+      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-xl font-semibold text-zinc-700 transition hover:bg-zinc-200 active:scale-95 disabled:opacity-35 disabled:active:scale-100">
       {children}
     </button>
   );
@@ -387,10 +462,10 @@ export function RangeSlider({
         onChange={(e) => onChange(Number(e.target.value))}
         style={{ "--fill": `${pct}%` } as React.CSSProperties} />
       {marks && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-2">
           {marks.map((m) => (
             <button key={m.value} type="button" disabled={disabled} onClick={() => onChange(m.value)}
-              className={cx("rounded-full px-3 py-1.5 text-xs font-semibold transition active:scale-95",
+              className={cx("h-12 rounded-full px-4 text-sm font-semibold transition active:scale-95",
                 m.value === value ? "bg-emerald-600 text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200")}>
               {m.label}
             </button>
@@ -400,3 +475,4 @@ export function RangeSlider({
     </div>
   );
 }
+

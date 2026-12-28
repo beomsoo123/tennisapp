@@ -9,12 +9,18 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, headers, ...rest } = init;
-  const res = await fetch(path, {
-    ...rest,
-    credentials: "same-origin",
-    headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...rest,
+      credentials: "same-origin",
+      headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+    });
+  } catch {
+    // 서버에 닿지 못했다 (오프라인, 서버 꺼짐). 브라우저의 영어 메시지 대신 한국어로 알린다.
+    throw new ApiError(0, "NETWORK", "서버에 연결할 수 없습니다.");
+  }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -24,6 +30,12 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
       // 컴포넌트 밖 공용 함수라 라우터를 쓸 수 없다. 세션 만료 시 전체 새로고침으로 로그인 화면에 보낸다.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/login";
+    }
+    if (res.status === 403 && e.code === "NO_ACADEMY" && typeof window !== "undefined"
+      && !window.location.pathname.startsWith("/join")) {
+      // 아카데미에 연결되지 않은 개인회원은 연결 코드 화면으로 보낸다.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.href = "/join";
     }
     throw new ApiError(res.status, e.code ?? "UNKNOWN", e.message ?? "요청을 처리하지 못했습니다.", e.details);
   }
@@ -118,3 +130,33 @@ export function lessonTitle(l: CalLesson): string {
 /** 종일 일정. 날짜는 KST "YYYY-MM-DD", endDate는 마지막 날을 포함한다. */
 export interface CalEvent { _id: string; title: string; startDate: string; endDate: string; memo?: string }
 export const EVENT_CLASS = "bg-violet-500 text-white hover:bg-violet-600";
+
+/**
+ * 전화번호에 하이픈을 자동으로 넣는다. 숫자만 남겨 자리 수에 맞게 나눈다.
+ * - 휴대폰·지역번호: 010-1234-5678, 031-123-4567 (입력 중에는 010-123 → 010-123-4 …)
+ * - 서울(02): 02-123-4567, 02-1234-5678
+ * 지운 글자가 하이픈뿐이면(백스페이스로 하이픈을 지운 경우) 그 앞 숫자를 함께 지워 커서가 멈춰 보이지 않게 한다.
+ */
+export function formatPhone(next: string, prev = ""): string {
+  const onlyDigits = (v: string) => v.replace(/\D/g, "");
+  let d = onlyDigits(next);
+  if (next.length < prev.length && d === onlyDigits(prev)) {
+    // 처음 달라지는 위치 바로 앞의 숫자를 지운다
+    let i = 0;
+    while (i < next.length && next[i] === prev[i]) i++;
+    const before = onlyDigits(prev.slice(0, i));
+    d = before.slice(0, -1) + onlyDigits(prev.slice(i));
+  }
+  if (d.startsWith("02")) {
+    d = d.slice(0, 10);
+    if (d.length <= 2) return d;
+    if (d.length <= 5) return `${d.slice(0, 2)}-${d.slice(2)}`;
+    if (d.length <= 9) return `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}`;
+    return `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6)}`;
+  }
+  d = d.slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}-${d.slice(3)}`;
+  if (d.length <= 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+}

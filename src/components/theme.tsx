@@ -32,7 +32,7 @@ export function ThemeToggle({ className }: { className?: string }) {
   return (
     <button type="button" onClick={() => setTheme(dark ? "light" : "dark")}
       aria-label={dark ? "밝은 화면으로" : "어두운 화면으로"} title={dark ? "밝은 화면으로" : "어두운 화면으로"}
-      className={cx("relative h-9 w-9 shrink-0 overflow-hidden rounded-full text-zinc-600 hover:bg-zinc-100", className)}>
+      className={cx("relative h-12 w-12 shrink-0 overflow-hidden rounded-full text-zinc-600 hover:bg-zinc-100", className)}>
       {theme !== null && (
         <>
           {/* 해 */}

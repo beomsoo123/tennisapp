@@ -7,7 +7,7 @@ import { createCoach, createProduct } from "@/lib/services/catalog";
 import { createMember } from "@/lib/services/members";
 import { enroll } from "@/lib/services/enrollments";
 import { signupAcademy } from "@/lib/services/auth";
-import { verifyToken } from "@/lib/auth";
+import { authenticateToken } from "@/lib/auth";
 
 /** 테스트마다 비운 전용 DB. TEST_MONGODB_URI로 서버를 바꿀 수 있다. */
 export function setupTestDb() {
@@ -33,7 +33,8 @@ export async function newAcademy() {
     email: `owner${seq}_${Date.now()}@test.com`,
     password: "password123",
   });
-  const ctx: AuthContext = await verifyToken(res.token);
+  // 업체 계정 토큰은 항상 아카데미가 있으므로 서비스용 문맥으로 바로 쓴다.
+  const ctx: AuthContext = await authenticateToken(res.token);
   return ctx;
 }
 

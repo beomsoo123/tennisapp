@@ -1,15 +1,36 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { api } from "@/lib/client";
+import { Logo } from "@/components/brand";
+import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
+import { homePath } from "@/lib/intro";
 
-/** 역할에 따라 첫 화면으로 보낸다. */
-export default function Home() {
+/** 스플래시를 적어도 이만큼은 보여 준다 (너무 빨리 사라지면 깜빡임처럼 보인다). */
+const SPLASH_MS = 1200;
+
+/**
+ * 스플래시: 앱을 켜면(시작 주소 /) 가장 먼저 보이는 화면. 그동안 로그인 상태를 확인해
+ * 앱 안, 아카데미 연결, 온보딩, 로그인 중 알맞은 곳으로 보낸다 (lib/intro.ts).
+ */
+export default function Splash() {
   const router = useRouter();
   useEffect(() => {
-    api<{ role: string }>("/api/me")
-      .then((me) => router.replace(me.role === "ACADEMY" ? "/dashboard" : "/calendar"))
-      .catch(() => router.replace("/login"));
+    let alive = true;
+    const wait = new Promise((r) => setTimeout(r, SPLASH_MS));
+    Promise.all([homePath(), wait]).then(([path]) => { if (alive) router.replace(path); });
+    return () => { alive = false; };
   }, [router]);
-  return <p className="p-8 text-center text-sm text-zinc-500">불러오는 중…</p>;
+
+  return (
+    <main className="fixed inset-0 flex flex-col items-center justify-center gap-6 bg-[#059669] text-white">
+      <div className="animate-splash-in flex flex-col items-center gap-4">
+        <Logo size={88} tone="light" />
+        <div className="flex flex-col items-center gap-2 text-center">
+          <h1 className="text-[32px] font-bold tracking-tight">{APP_NAME}</h1>
+          <p className="text-[15px] font-medium text-white/80">{APP_TAGLINE}</p>
+        </div>
+      </div>
+      <span className="sr-only" role="status">불러오는 중</span>
+    </main>
+  );
 }

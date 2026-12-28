@@ -4,7 +4,9 @@ import { Member, User } from "@/lib/models";
 import {
   confirmPasswordReset, login, memberSignupSchema, requestPasswordReset, signupAcademy, signupMember,
 } from "@/lib/services/auth";
-import { createMember, issueSignupCode } from "@/lib/services/members";
+import { authenticateToken, verifyToken } from "@/lib/auth";
+import { getJoinCode, joinAcademy, joinSchema, regenerateJoinCode } from "@/lib/services/join";
+import { createMember, deleteMember } from "@/lib/services/members";
 import { newAcademy, setupTestDb } from "./helpers";
 
 setupTestDb();
@@ -55,39 +57,86 @@ describe("로그인 (FR-A1~A6)", () => {
   });
 });
 
-describe("회원 가입 코드 (FR-A9, FR-A10)", () => {
-  it("코드로 가입하면 회원과 계정이 연결되고 코드는 1회만 쓴다", async () => {
-    const ctx = await newAcademy();
-    const m = await createMember(ctx, { name: "회원", phone: "", isMinor: false, skillLevel: "", goal: "", memo: "" });
-    const { code } = await issueSignupCode(ctx, m._id);
-    const res = await signupMember({ code, email: "m@test.com", password: "password123", consent: true });
-    expect(res.role).toBe("MEMBER");
-    expect(res.memberId).toBe(m._id.toString());
-    const linked = await Member.findById(m._id).lean();
-    expect(linked?.userId).toBeTruthy();
-    expect(linked?.consentAt).toBeTruthy();
-    await expectCode(
-      signupMember({ code, email: "m2@test.com", password: "password123", consent: true }),
-      "INVALID_SIGNUP_CODE",
-    );
-    await expectCode(issueSignupCode(ctx, m._id), "ALREADY_LINKED");
+describe("개인회원 가입과 아카데미 연결 코드", () => {
+  const signup = (over: Record<string, unknown> = {}) =>
+    signupMember(memberSignupSchema.parse({
+      name: "김회원", birthDate: "1995-03-02", phone: "010-1111-2222",
+      email: "m@test.com", password: "password123", agreeTerms: true, agreePrivacy: true, ...over,
+    }));
+  const join = async (token: string, code: string) => joinAcademy(await verifyToken(token), joinSchema.parse({ code }));
+
+  it("가입하면 아카데미 없이 로그인되고, 그 상태로는 다른 기능을 쓸 수 없다", async () => {
+    const res = await signup();
+    expect(res.academyId).toBeNull();
+    await expectCode(authenticateToken(res.token), "NO_ACADEMY");
+    expect((await login({ email: "m@test.com", password: "password123" })).academyId).toBeNull();
   });
 
-  it("동의하지 않으면 가입할 수 없다", () => {
-    const r = memberSignupSchema.safeParse({ code: "X", email: "m@test.com", password: "password123", consent: false });
-    expect(r.success).toBe(false);
+  it("연결 코드를 넣으면 그 아카데미에 회원으로 자동 등록되고 다시 로그인하면 회원으로 들어간다", async () => {
+    const ctx = await newAcademy();
+    const { code } = await getJoinCode(ctx);
+    const res = await signup();
+    // 소문자·하이픈을 섞어 넣어도 된다
+    const joined = await join(res.token, `${code.slice(0, 3).toLowerCase()}-${code.slice(3)}`);
+    expect(joined.linkedExisting).toBe(false);
+
+    const member = (await Member.findById(joined.memberId).lean())!;
+    expect([member.academyId.toString(), member.name, member.birthDate, member.phone])
+      .toEqual([ctx.academyId.toString(), "김회원", "1995-03-02", "010-1111-2222"]);
+    const again = await login({ email: "m@test.com", password: "password123" });
+    expect([again.academyId, again.memberId]).toEqual([ctx.academyId.toString(), joined.memberId.toString()]);
   });
 
-  it("재발급하면 이전 코드는 무효", async () => {
+  it("업체가 같은 연락처로 등록해 둔 회원이 있으면 그 회원에 연결된다", async () => {
     const ctx = await newAcademy();
-    const m = await createMember(ctx, { name: "회원", phone: "", isMinor: false, skillLevel: "", goal: "", memo: "" });
-    const first = await issueSignupCode(ctx, m._id);
-    const second = await issueSignupCode(ctx, m._id);
-    expect(second.code).not.toBe(first.code);
-    await expectCode(
-      signupMember({ code: first.code, email: "m@test.com", password: "password123", consent: true }),
-      "INVALID_SIGNUP_CODE",
-    );
+    const existing = await createMember(ctx, { name: "김회원", phone: "01011112222", isMinor: false, skillLevel: "", goal: "", memo: "" });
+    const res = await signup();
+    const joined = await join(res.token, (await getJoinCode(ctx)).code);
+    expect(joined).toMatchObject({ memberId: existing._id, linkedExisting: true });
+    expect(await Member.countDocuments({ academyId: ctx.academyId })).toBe(1);
+    expect((await Member.findById(existing._id).lean())!.birthDate).toBe("1995-03-02");
+  });
+
+  it("틀린 코드, 재발급 전 코드, 두 번째 연결은 거절한다", async () => {
+    const ctx = await newAcademy();
+    const old = (await getJoinCode(ctx)).code;
+    const fresh = (await regenerateJoinCode(ctx)).code;
+    const res = await signup();
+    await expectCode(join(res.token, "ZZZZZZ"), "INVALID_JOIN_CODE");
+    await expectCode(join(res.token, old), "INVALID_JOIN_CODE");
+    await join(res.token, fresh);
+    await expectCode(join(res.token, fresh), "ALREADY_LINKED");
+  });
+
+  it("업체 계정은 연결 코드를 쓸 수 없다", async () => {
+    const ctx = await newAcademy();
+    const owner = await signupAcademy({ academyName: "다른", email: "o2@test.com", password: "password123" });
+    await expectCode(join(owner.token, (await getJoinCode(ctx)).code), "FORBIDDEN");
+  });
+
+  it("회원을 삭제하면 계정은 남고 연결만 풀려 다른 아카데미에 다시 연결할 수 있다", async () => {
+    const a = await newAcademy();
+    const b = await newAcademy();
+    const res = await signup();
+    const joined = await join(res.token, (await getJoinCode(a)).code);
+    await deleteMember(a, joined.memberId);
+    const relog = await login({ email: "m@test.com", password: "password123" });
+    expect(relog.academyId).toBeNull();
+    expect((await join(relog.token, (await getJoinCode(b)).code)).academyName).toBeTruthy();
+  });
+
+  it("미성년자는 보호자 연락처가 필요하고, 필수 동의가 없으면 가입할 수 없다", () => {
+    const base = { name: "어린이", phone: "010-1111-2222", email: "kid@test.com", password: "password123", agreeTerms: true, agreePrivacy: true };
+    const thisYear = new Date().getUTCFullYear();
+    expect(memberSignupSchema.safeParse({ ...base, birthDate: `${thisYear - 10}-01-01` }).success).toBe(false);
+    expect(memberSignupSchema.safeParse({ ...base, birthDate: `${thisYear - 10}-01-01`, guardianPhone: "010-3333-4444" }).success).toBe(true);
+    expect(memberSignupSchema.safeParse({ ...base, birthDate: "1990-01-01", agreePrivacy: false }).success).toBe(false);
+    expect(memberSignupSchema.safeParse({ ...base, birthDate: "1990-01-01", agreeTerms: false }).success).toBe(false);
+  });
+
+  it("선택 동의한 알림 수신이 알림 설정에 반영된다", async () => {
+    await signup({ agreeNotifications: false });
+    expect((await User.findOne({ email: "m@test.com" }).lean())!.notificationSettings!.enabled).toBe(false);
   });
 });
 

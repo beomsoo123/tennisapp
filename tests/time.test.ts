@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, kstDate, kstMonthRange, kstTime, kstToUtc, kstWeekday } from "@/lib/time";
+import { addDays, ageOn, kstDate, kstMonthRange, kstTime, kstToUtc, kstWeekday } from "@/lib/time";
 
 describe("KST 변환 (§9 시간)", () => {
   it("KST 날짜·시각을 UTC로 저장한다", () => {
@@ -21,5 +21,13 @@ describe("KST 변환 (§9 시간)", () => {
     const { from, to } = kstMonthRange("2026-12-15");
     expect(from.toISOString()).toBe("2026-11-30T15:00:00.000Z");
     expect(to.toISOString()).toBe("2026-12-31T15:00:00.000Z");
+  });
+});
+
+describe("만 나이", () => {
+  it("생일이 지나야 한 살 더한다", () => {
+    expect(ageOn("2008-03-02", "2027-03-01")).toBe(18);
+    expect(ageOn("2008-03-02", "2027-03-02")).toBe(19);
+    expect(ageOn("2008-12-31", "2027-01-01")).toBe(18);
   });
 });

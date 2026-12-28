@@ -21,7 +21,15 @@ function model<S extends Schema>(name: string, schema: S) {
 }
 
 // academies
-const academySchema = new Schema({ name: { type: String, required: true } }, ts);
+const academySchema = new Schema(
+  {
+    name: { type: String, required: true },
+    /** 회원이 입력해 이 아카데미에 연결하는 코드 (카톡 오픈채팅 비밀번호처럼). 처음 볼 때 만든다. */
+    joinCode: { type: String, default: null },
+  },
+  ts,
+);
+academySchema.index({ joinCode: 1 }, { unique: true, partialFilterExpression: { joinCode: { $type: "string" } } });
 
 // users
 const notificationSettingsSchema = new Schema(
@@ -37,9 +45,22 @@ const notificationSettingsSchema = new Schema(
   { _id: false },
 );
 
+/** 개인회원이 가입할 때 적은 정보. 아카데미에 연결하면 그 아카데미의 회원 정보로 옮겨 적는다. */
+const profileSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    birthDate: { type: String, required: true },
+    phone: { type: String, required: true },
+    isMinor: { type: Boolean, default: false },
+    guardianPhone: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 const userSchema = new Schema(
   {
-    academyId: { type: ObjectId, required: true, index: true },
+    /** 업체 계정은 항상 있다. 개인회원은 연결 코드를 넣기 전까지 null이다. */
+    academyId: { type: ObjectId, default: null, index: true },
     role: { type: String, enum: ["ACADEMY", "MEMBER"], required: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
@@ -50,6 +71,10 @@ const userSchema = new Schema(
     resetTokenHash: { type: String, default: null, index: true },
     resetTokenExpiresAt: { type: Date, default: null },
     notificationSettings: { type: notificationSettingsSchema, default: () => ({}) },
+    /** 개인회원 가입 때 받은 정보와 동의 시각 */
+    profile: { type: profileSchema, default: null },
+    termsAgreedAt: { type: Date, default: null },
+    privacyAgreedAt: { type: Date, default: null },
   },
   ts,
 );
@@ -85,18 +110,6 @@ const memberSchema = new Schema(
   ts,
 );
 memberSchema.index({ academyId: 1, status: 1, name: 1 });
-
-// signup_codes
-const signupCodeSchema = new Schema(
-  {
-    academyId: { type: ObjectId, required: true },
-    memberId: { type: ObjectId, required: true, unique: true },
-    code: { type: String, required: true, unique: true },
-    usedAt: { type: Date, default: null },
-    expiresAt: { type: Date, required: true },
-  },
-  ts,
-);
 
 // products
 const productSchema = new Schema(
@@ -269,7 +282,6 @@ export const Academy = model("Academy", academySchema);
 export const User = model("User", userSchema);
 export const Coach = model("Coach", coachSchema);
 export const Member = model("Member", memberSchema);
-export const SignupCode = model("SignupCode", signupCodeSchema);
 export const Product = model("Product", productSchema);
 export const MemberProduct = model("MemberProduct", memberProductSchema);
 export const CountAdjustment = model("CountAdjustment", countAdjustmentSchema);
@@ -282,7 +294,6 @@ export const allModels: Model<unknown>[] = [
   User,
   Coach,
   Member,
-  SignupCode,
   Product,
   MemberProduct,
   CountAdjustment,

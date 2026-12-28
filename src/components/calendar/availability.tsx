@@ -7,7 +7,7 @@
  *     └ TimePicker   고른 날의 시각: 오전·오후·저녁으로 묶어 보여 줌
  */
 import { useEffect, useState } from "react";
-import { Button, cx, ErrorText, Modal, SegmentedControl } from "@/components/ui";
+import { Button, cx, EmptyState, ErrorState, Modal, SegmentedControl, Skeleton } from "@/components/ui";
 import { addDays, api, errorMessage, todayKst, WEEKDAYS } from "@/lib/client";
 
 interface DayAvailability { date: string; weekday: number; times: string[]; events: string[] }
@@ -42,6 +42,7 @@ export function AvailabilityModal({ lengths, defaultMinutes, onClose, onPick }: 
   onPick: (date: string, time: string) => void;
 }) {
   const [from, setFrom] = useState(todayKst());
+  const [attempt, setAttempt] = useState(0);
   const [minutes, setMinutes] = useState(defaultMinutes);
   const [data, setData] = useState<AvailabilityResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,30 +54,37 @@ export function AvailabilityModal({ lengths, defaultMinutes, onClose, onPick }: 
       .then((r) => { if (alive) { setData(r); setError(null); } })
       .catch((e) => alive && setError(errorMessage(e)));
     return () => { alive = false; };
-  }, [from, minutes]);
+  }, [from, minutes, attempt]);
 
   const loading = !data || data.days[0]?.date !== from || data.rules.lessonMinutes !== minutes;
   return (
     <Modal open onClose={onClose} title={picked ? dateLabel(picked) : "레슨 가능 시간"}>
-      <ErrorText error={error} />
       {picked ? (
         <TimePicker day={picked} onBack={() => setPicked(null)} onPick={(t) => onPick(picked.date, t)} />
       ) : (
         <>
           {lengths.length > 1 && (
-            <SegmentedControl label="레슨 길이" size="sm" className="mb-3" value={String(minutes)}
+            <SegmentedControl label="레슨 길이" size="sm" className="mb-2" value={String(minutes)}
               onChange={(v) => { setMinutes(Number(v)); setPicked(null); }}
               options={lengths.map((n) => ({ value: String(n), label: `${n}분 레슨` }))} />
           )}
           {data && (
-            <p className="mb-3 text-sm text-zinc-500">
+            <p className="mb-2 text-sm text-zinc-500">
               {data.rules.openTime}–{data.rules.closeTime} 사이, {data.rules.lessonMinutes}분 단위로 비어 있는 시간입니다.
             </p>
           )}
-          {loading || !data ? <p className="py-10 text-center text-sm text-zinc-400">불러오는 중…</p> : (
+          {error && loading ? (
+            <ErrorState message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
+          ) : loading || !data ? (
+            <div role="status" aria-label="불러오는 중" className="flex flex-col gap-2">
+              {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+          ) : data.days.every((d) => d.times.length === 0) ? (
+            <EmptyState icon="⏳" title="이 기간에는 빈 시간이 없어요" description="다음 2주를 보거나 다른 레슨 길이를 골라 보세요." />
+          ) : (
             <DayList days={data.days} onPick={setPicked} />
           )}
-          <div className="mt-4 flex justify-between gap-2">
+          <div className="mt-6 flex justify-between gap-2">
             <Button variant="secondary" size="sm" disabled={from <= todayKst()} onClick={() => setFrom(addDays(from, -PAGE_DAYS))}>‹ 이전 2주</Button>
             <Button variant="secondary" size="sm" onClick={() => setFrom(addDays(from, PAGE_DAYS))}>다음 2주 ›</Button>
           </div>
@@ -94,18 +102,18 @@ function DayList({ days, onPick }: { days: DayAvailability[]; onPick: (d: DayAva
         return (
           <li key={d.date}>
             <button type="button" disabled={full} onClick={() => onPick(d)}
-              className="flex w-full items-center gap-3 rounded-2xl px-2 py-3 text-left transition hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-default disabled:hover:bg-transparent">
+              className="flex w-full items-center gap-2 rounded-2xl px-2 py-4 text-left transition hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-default disabled:hover:bg-transparent">
               <span className={cx("min-w-0 flex-1", full && "text-zinc-400")}>
                 <span className={cx("block text-[16px] font-semibold",
                   !full && d.weekday === 0 && "text-rose-500", !full && d.weekday === 6 && "text-sky-600")}>
                   {dateLabel(d)}
                 </span>
-                {d.events.length > 0 && <span className="mt-0.5 block truncate text-xs text-violet-700">{d.events.join(" · ")}</span>}
+                {d.events.length > 0 && <span className="mt-2 block truncate text-xs text-violet-700">{d.events.join(" · ")}</span>}
               </span>
               {full ? (
                 <span className="text-sm font-medium text-zinc-400">마감</span>
               ) : (
-                <span className="flex items-center gap-1 text-sm font-semibold text-emerald-700">
+                <span className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
                   {d.times.length}개 가능 <span aria-hidden className="text-zinc-300">›</span>
                 </span>
               )}
@@ -121,16 +129,16 @@ function TimePicker({ day, onBack, onPick }: { day: DayAvailability; onBack: () 
   return (
     <div>
       {day.events.length > 0 && (
-        <p className="mb-3 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-800">이날 일정: {day.events.join(" · ")}</p>
+        <p className="mb-2 rounded-xl bg-violet-50 px-4 py-2 text-sm text-violet-800">이날 일정: {day.events.join(" · ")}</p>
       )}
-      <div className="space-y-4">
+      <div className="space-y-6">
         {groupByPeriod(day.times).map((g) => (
           <section key={g.label}>
             <h3 className="mb-2 text-[13px] font-semibold text-zinc-500">{g.label} <span className="text-zinc-400">{g.times.length}</span></h3>
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
               {g.times.map((t) => (
                 <button key={t} type="button" onClick={() => onPick(t)}
-                  className="rounded-xl bg-zinc-100 py-2.5 text-[15px] font-semibold tabular-nums text-zinc-800 transition hover:bg-emerald-50 hover:text-emerald-700 active:scale-95">
+                  className="rounded-xl bg-zinc-100 py-4 text-[15px] font-semibold tabular-nums text-zinc-800 transition hover:bg-emerald-50 hover:text-emerald-700 active:scale-95">
                   {t}
                 </button>
               ))}
@@ -138,8 +146,8 @@ function TimePicker({ day, onBack, onPick }: { day: DayAvailability; onBack: () 
           </section>
         ))}
       </div>
-      <p className="mt-4 text-xs text-zinc-500">시간을 누르면 그 시간으로 예약 화면이 열립니다.</p>
-      <div className="mt-4">
+      <p className="mt-6 text-xs text-zinc-500">시간을 누르면 그 시간으로 예약 화면이 열립니다.</p>
+      <div className="mt-2">
         <Button variant="secondary" size="sm" onClick={onBack}>‹ 날짜 다시 고르기</Button>
       </div>
     </div>

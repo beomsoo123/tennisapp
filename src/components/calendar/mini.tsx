@@ -25,18 +25,18 @@ export function MiniCalendar({ selected, onPick }: { selected: string; onPick: (
   const today = todayKst();
   const first = weekStart(shown);
   const [y, m] = shown.split("-").map(Number);
-  const nav = "flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100";
+  const nav = "flex h-12 w-12 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100";
 
   return (
-    <div className="rounded-3xl bg-white p-3 text-xs">
-      <div className="mb-1 flex items-center justify-between">
+    <div className="rounded-3xl bg-white p-4 text-xs">
+      <div className="mb-2 flex items-center justify-between">
         <button type="button" className={nav} onClick={() => setShown(shiftMonth(shown, -1))} aria-label="이전 달">‹</button>
         <span className="text-sm font-bold text-zinc-900">{y}년 {m}월</span>
         <button type="button" className={nav} onClick={() => setShown(shiftMonth(shown, 1))} aria-label="다음 달">›</button>
       </div>
       <div className="grid grid-cols-7 text-center">
         {WEEKDAYS.map((w, i) => (
-          <div key={w} className={cx("py-1 text-[10px] text-zinc-400", i === 0 && "text-rose-400", i === 6 && "text-sky-500")}>{w}</div>
+          <div key={w} className={cx("py-2 text-[10px] text-zinc-400", i === 0 && "text-rose-400", i === 6 && "text-sky-500")}>{w}</div>
         ))}
         {Array.from({ length: 42 }, (_, i) => {
           const d = addDays(first, i);
@@ -45,7 +45,7 @@ export function MiniCalendar({ selected, onPick }: { selected: string; onPick: (
           return (
             <button key={d} type="button" onClick={() => onPick(d)}
               aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`} aria-current={isSelected ? "date" : undefined}
-              className="flex items-center justify-center py-0.5">
+              className="flex items-center justify-center py-2">
               <span className={cx("flex h-7 w-7 items-center justify-center rounded-full tabular-nums",
                 d.slice(0, 7) !== shown.slice(0, 7) && "text-zinc-300",
                 isToday ? "bg-emerald-600 font-bold text-white" : "hover:bg-zinc-100",

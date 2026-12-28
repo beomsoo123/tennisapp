@@ -46,7 +46,8 @@ export const config = {
   tokenTtlSeconds: 60 * 60 * 24 * 7,
   loginMaxFailures: 5,
   loginLockMinutes: 15,
-  signupCodeDays: 30,
+  /** 이 나이 미만은 미성년자로 보고 보호자 연락처를 받는다 (BR-15, 민법상 성년 19세). */
+  adultAge: 19,
   passwordResetMinutes: 30,
   lowRemainingThreshold: 2,
 };

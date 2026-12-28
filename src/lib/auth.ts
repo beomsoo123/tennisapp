@@ -7,7 +7,19 @@ import { Member, User } from "./models";
 
 export type Role = "ACADEMY" | "MEMBER";
 
-/** 서비스 계층에 넘기는 인증 문맥 */
+/**
+ * 토큰에 담긴 계정 정보. 개인회원은 아카데미에 연결하기 전까지 academyId가 null이다.
+ * 그런 계정은 아카데미 연결(services/join.ts)만 할 수 있다.
+ */
+export interface AccountClaims {
+  userId: Types.ObjectId;
+  academyId: Types.ObjectId | null;
+  role: Role;
+  memberId: Types.ObjectId | null;
+  issuedAt?: number;
+}
+
+/** 서비스 계층에 넘기는 인증 문맥. 아카데미가 있는 계정만 여기까지 온다. */
 export interface AuthContext {
   userId: Types.ObjectId;
   academyId: Types.ObjectId;
@@ -29,9 +41,9 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   return bcrypt.compare(password, hash);
 }
 
-export async function signToken(ctx: AuthContext): Promise<string> {
+export async function signToken(ctx: AccountClaims): Promise<string> {
   return new SignJWT({
-    academyId: ctx.academyId.toString(),
+    academyId: ctx.academyId?.toString() ?? null,
     role: ctx.role,
     memberId: ctx.memberId?.toString() ?? null,
   })
@@ -42,7 +54,7 @@ export async function signToken(ctx: AuthContext): Promise<string> {
     .sign(secret());
 }
 
-export async function verifyToken(token: string): Promise<AuthContext> {
+export async function verifyToken(token: string): Promise<AccountClaims> {
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
     const role = payload.role;
@@ -51,7 +63,7 @@ export async function verifyToken(token: string): Promise<AuthContext> {
     }
     return {
       userId: new Types.ObjectId(payload.sub),
-      academyId: new Types.ObjectId(String(payload.academyId)),
+      academyId: payload.academyId ? new Types.ObjectId(String(payload.academyId)) : null,
       role,
       memberId: payload.memberId ? new Types.ObjectId(String(payload.memberId)) : null,
       issuedAt: payload.iat,
@@ -77,17 +89,30 @@ export async function authenticate(req: Request, ...roles: Role[]): Promise<Auth
   return authenticateToken(readToken(req), ...roles);
 }
 
-/** 서버 컴포넌트처럼 Request 객체가 없는 곳에서 쿠키 값으로 인증한다. */
-export async function authenticateToken(token: string | null | undefined, ...roles: Role[]): Promise<AuthContext> {
+/** 아카데미에 아직 연결되지 않은 계정도 받아 준다 (아카데미 연결 화면 전용). */
+export async function authenticateAccount(req: Request): Promise<AccountClaims> {
+  return checkAccount(readToken(req));
+}
+
+/** 토큰이 유효하고, 계정이 남아 있고, 비밀번호를 바꾸기 전 토큰이 아닌지 */
+async function checkAccount(token: string | null | undefined, ...roles: Role[]): Promise<AccountClaims> {
   if (!token) throw new AppError("UNAUTHORIZED");
-  const ctx = await verifyToken(token);
-  if (roles.length > 0 && !roles.includes(ctx.role)) throw new AppError("FORBIDDEN");
+  const claims = await verifyToken(token);
+  if (roles.length > 0 && !roles.includes(claims.role)) throw new AppError("FORBIDDEN");
   // 계정이 지워졌거나 비밀번호를 바꾼 뒤라면 예전 토큰은 쓸 수 없다.
-  const user = await User.findById(ctx.userId, { passwordChangedAt: 1 }).lean();
+  const user = await User.findById(claims.userId, { passwordChangedAt: 1 }).lean();
   if (!user) throw new AppError("UNAUTHORIZED");
-  if (user.passwordChangedAt && (ctx.issuedAt ?? 0) * 1000 < user.passwordChangedAt.getTime() - 1000) {
+  if (user.passwordChangedAt && (claims.issuedAt ?? 0) * 1000 < user.passwordChangedAt.getTime() - 1000) {
     throw new AppError("UNAUTHORIZED");
   }
+  return claims;
+}
+
+/** 서버 컴포넌트처럼 Request 객체가 없는 곳에서 쿠키 값으로 인증한다. */
+export async function authenticateToken(token: string | null | undefined, ...roles: Role[]): Promise<AuthContext> {
+  const claims = await checkAccount(token, ...roles);
+  if (!claims.academyId) throw new AppError("NO_ACADEMY");
+  const ctx: AuthContext = { ...claims, academyId: claims.academyId };
   if (ctx.role === "MEMBER") {
     const member = await Member.exists({ _id: ctx.memberId, status: "ACTIVE" });
     if (!member) throw new AppError("UNAUTHORIZED");

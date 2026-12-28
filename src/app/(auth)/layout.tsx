@@ -1,11 +1,12 @@
+import { Logo } from "@/components/brand";
+import { APP_NAME } from "@/lib/brand";
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-10">
-      <div className="mb-8 text-center">
-        <div className="mx-auto mb-4 h-14 w-14 rounded-[20px] bg-emerald-600 p-2.5">
-          <div className="h-full w-full rounded-full bg-lime-300" />
-        </div>
-        <p className="text-2xl font-bold tracking-tight">테니스 레슨 관리</p>
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-6">
+      <div className="mb-6 flex flex-col items-center gap-2 text-center">
+        <Logo />
+        <p className="text-2xl font-bold tracking-tight">{APP_NAME}</p>
       </div>
       {children}
     </main>

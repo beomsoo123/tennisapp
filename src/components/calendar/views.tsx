@@ -38,8 +38,8 @@ function Band({ seg, column, row, onOpen, past }: {
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => { e.stopPropagation(); onOpen(seg.event); }}
       style={{ gridColumn: column, gridRow: row }}
-      className={cx("relative z-10 mb-0.5 truncate px-1.5 text-left text-[10px] leading-[1.125rem] font-medium sm:text-xs sm:leading-5",
-        EVENT_CLASS, past && "opacity-50", seg.head ? "ml-0.5 rounded-l" : "-ml-px", seg.tail ? "mr-0.5 rounded-r" : "-mr-px")}>
+      className={cx("relative z-10 mb-2 truncate px-2 text-left text-[10px] leading-[1.125rem] font-medium sm:text-xs sm:leading-5",
+        EVENT_CLASS, past && "opacity-50", seg.head ? "ml-2 rounded-l" : "-ml-px", seg.tail ? "mr-2 rounded-r" : "-mr-px")}>
       {!seg.head && "← "}{seg.event.title}{!seg.tail && " →"}
     </button>
   );
@@ -151,7 +151,7 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
   return (
     <div className="overflow-hidden rounded-3xl bg-white">
       {/* 큰 달력만 봐도 몇 월인지 알 수 있게 카드 맨 위에 달 이름을 쓴다. */}
-      <div className="flex items-baseline gap-2 px-4 pb-1 pt-4 sm:px-5">
+      <div className="flex items-baseline gap-2 px-4 pb-2 pt-4">
         <span className="text-2xl font-bold tracking-tight text-zinc-900">{Number(month.slice(5))}월</span>
         <span className="text-sm font-medium text-zinc-400">{month.slice(0, 4)}</span>
       </div>
@@ -178,10 +178,10 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
                     sel && d >= selFrom && d <= selTo && "bg-violet-100 hover:bg-violet-100")} />
               ))}
               {days.map((d, i) => (
-                <div key={`n-${d}`} style={{ gridColumn: i + 1, gridRow: 1 }} className="pointer-events-none flex items-center gap-0.5 p-1 pb-0.5">
+                <div key={`n-${d}`} style={{ gridColumn: i + 1, gridRow: 1 }} className="pointer-events-none flex items-center gap-2 p-2">
                   {/* 1일 칸에는 달을 붙여 앞뒤 달 날짜와 헷갈리지 않게 한다. */}
                   {d.endsWith("-01") && (
-                    <span className={cx("pl-0.5 text-[11px] font-semibold", d.slice(0, 7) !== month ? "text-zinc-400" : "text-zinc-700")}>
+                    <span className={cx("text-[11px] font-semibold", d.slice(0, 7) !== month ? "text-zinc-400" : "text-zinc-700")}>
                       {Number(d.slice(5, 7))}월
                     </span>
                   )}
@@ -199,13 +199,13 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
                 const items = map.get(d) ?? [];
                 return (
                   <div key={`l-${d}`} style={{ gridColumn: i + 1, gridRow: shown + 2 }}
-                    className={cx("pointer-events-none space-y-0.5 px-1 pb-1", d.slice(0, 7) !== month && "text-zinc-400")}>
+                    className={cx("pointer-events-none space-y-2 pb-2 sm:px-2", d.slice(0, 7) !== month && "text-zinc-400")}>
                     {hidden[i] > 0 && <p className="text-[10px] text-violet-700">종일 +{hidden[i]}</p>}
                     {items.slice(0, 3).map((l) => (
                       <button key={l._id} type="button"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => { e.stopPropagation(); if (!l.busy) onOpen(l); }}
-                        className={cx("pointer-events-auto block w-full truncate rounded border-l-2 px-1 text-left text-[10px] sm:text-xs", TONE_CLASS[toneOf(l)],
+                        className={cx("pointer-events-auto block w-full truncate rounded border-l-2 pl-2 text-left text-[10px] sm:text-xs", TONE_CLASS[toneOf(l)],
                           now !== null && new Date(l.endAt).getTime() <= now && "opacity-50")}>
                         <span className="tabular-nums">{kstTime(l.startAt)}</span>{" "}
                         <span className="hidden sm:inline">{lessonTitle(l)}</span>
@@ -369,16 +369,16 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
         {/* 왼쪽 빈칸에 이 주(또는 날)의 달을 쓴다. */}
         <div className="flex items-center justify-center text-sm font-bold text-zinc-900">{Number(days[0].slice(5, 7))}월</div>
         {days.map((d, i) => (
-          <div key={d} className={cx("py-2.5", d === today && "font-bold text-emerald-600")}>
+          <div key={d} className={cx("py-4", d === today && "font-bold text-emerald-600")}>
             {/* 주가 두 달에 걸치면 새 달의 1일 앞에 달을 붙인다. */}
-            {i > 0 && d.endsWith("-01") && <span className="mr-0.5 font-bold text-zinc-900">{Number(d.slice(5, 7))}월</span>}
+            {i > 0 && d.endsWith("-01") && <span className="mr-2 font-bold text-zinc-900">{Number(d.slice(5, 7))}월</span>}
             {WEEKDAYS[weekday(d)]} {Number(d.slice(8))}
           </div>
         ))}
       </div>
       {lanes > 0 && (
-        <div className="grid border-b border-zinc-100 pt-0.5" style={{ gridTemplateColumns: columns }}>
-          <div style={{ gridColumn: 1, gridRow: `1 / ${lanes + 1}` }} className="pr-1 text-right text-[10px] leading-5 text-zinc-400">종일</div>
+        <div className="grid border-b border-zinc-100 pt-2" style={{ gridTemplateColumns: columns }}>
+          <div style={{ gridColumn: 1, gridRow: `1 / ${lanes + 1}` }} className="pr-2 text-right text-[10px] leading-5 text-zinc-400">종일</div>
           {segments.map((s) => (
             <Band key={s.event._id} seg={s} column={`${s.start + 2} / ${s.end + 3}`} row={s.lane + 1} onOpen={onOpenEvent}
               past={s.event.endDate < today} />
@@ -389,7 +389,7 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
         <div className="relative grid" style={{ gridTemplateColumns: columns }}>
           <div>
             {hours.map((h) => (
-              <div key={h} style={{ height: HOUR_PX }} className="border-b border-zinc-100 pr-1 text-right text-[10px] text-zinc-400">
+              <div key={h} style={{ height: HOUR_PX }} className="border-b border-zinc-100 pr-2 text-right text-[10px] text-zinc-400">
                 {String(h).padStart(2, "0")}:00
               </div>
             ))}
@@ -419,7 +419,7 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
                       onPointerCancel={endDrag} onContextMenu={(e) => movable && e.preventDefault()}
                       onClick={(e) => { e.stopPropagation(); if (!justDragged.current && !l.busy) onOpen(l); }}
                       style={{ top, height: height - 2, left: `calc(${(col / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
-                      className={cx("absolute overflow-hidden rounded-lg border-l-4 px-1.5 py-0.5 text-left text-[10px] leading-tight sm:text-xs",
+                      className={cx("absolute flex flex-col justify-center overflow-hidden rounded-lg border-l-4 px-2 text-left text-[10px] leading-tight sm:text-xs",
                         movable && "cursor-grab touch-manipulation [-webkit-touch-callout:none]",
                         l.busy && "cursor-default",
                         isDragged
@@ -437,7 +437,7 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
                   const mm = String(preview.minutes % 60).padStart(2, "0");
                   return (
                     <div style={{ top: minToPx(preview.minutes), height: (lengthMin(dragging) / 60) * HOUR_PX - 2 }}
-                      className={cx("pointer-events-none absolute inset-x-0.5 z-30 overflow-hidden rounded-md border-l-4 px-1 text-[10px] leading-tight shadow-lg ring-2 ring-emerald-600 sm:text-xs",
+                      className={cx("pointer-events-none absolute inset-x-0.5 z-30 overflow-hidden rounded-md border-l-4 px-2 text-[10px] leading-tight shadow-lg ring-2 ring-emerald-600 sm:text-xs",
                         TONE_CLASS[toneOf(dragging)])}>
                       <p className="font-semibold tabular-nums">{hh}:{mm}</p>
                       <p className="truncate">{lessonTitle(dragging)}</p>

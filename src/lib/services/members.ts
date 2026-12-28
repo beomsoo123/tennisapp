@@ -1,4 +1,4 @@
-/** 회원 관리 (§4.3), 가입 코드 (FR-A9), 신분확인 사진 (BR-14, BR-16) */
+/** 회원 관리 (§4.3), 신분확인 사진 (BR-14, BR-16). 회원 계정 연결은 services/join.ts */
 import { ticketMinutes } from "./lessonLength";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -8,7 +8,7 @@ import type { Types } from "mongoose";
 import type { AuthContext } from "../auth";
 import { config } from "../config";
 import { AppError } from "../errors";
-import { CountAdjustment, Lesson, Member, MemberProduct, SignupCode } from "../models";
+import { CountAdjustment, Lesson, Member, MemberProduct, User } from "../models";
 import { isValidDate, todayKst } from "../time";
 import { cancelReservationsForMember } from "./lessons";
 import { availableCount, isPausedOn, refreshExpired, remainingCount } from "./memberProducts";
@@ -131,7 +131,7 @@ export async function updateMember(
 export async function getMemberDetail(ctx: AuthContext, id: Types.ObjectId) {
   await refreshExpired(ctx.academyId);
   const member = await findActive(ctx, id);
-  const [products, lessons, adjustments, signupCode] = await Promise.all([
+  const [products, lessons, adjustments] = await Promise.all([
     MemberProduct.find({ academyId: ctx.academyId, memberId: id }).sort({ paidAt: -1 }).lean(),
     Lesson.find({ academyId: ctx.academyId, "participants.memberId": id })
       .sort({ startAt: -1 })
@@ -139,7 +139,6 @@ export async function getMemberDetail(ctx: AuthContext, id: Types.ObjectId) {
       .populate("coachId", "name")
       .lean(),
     CountAdjustment.find({ academyId: ctx.academyId, memberId: id }).sort({ createdAt: -1 }).lean(),
-    SignupCode.findOne({ memberId: id }).lean(),
   ]);
   const today = todayKst();
   const { idPhotoPath, ...rest } = member.toObject();
@@ -167,9 +166,6 @@ export async function getMemberDetail(ctx: AuthContext, id: Types.ObjectId) {
       };
     }),
     adjustments,
-    signupCode: signupCode
-      ? { code: signupCode.code, usedAt: signupCode.usedAt, expiresAt: signupCode.expiresAt }
-      : null,
   };
 }
 
@@ -183,33 +179,8 @@ export async function deleteMember(ctx: AuthContext, id: Types.ObjectId) {
   if (member.idPhotoPath) await removeFile(member.idPhotoPath);
   member.set({ status: "DELETED", deletedAt: new Date(), idPhotoPath: null });
   await member.save();
-  await SignupCode.deleteOne({ memberId: id, usedAt: null });
-}
-
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-function randomCode(len = 8): string {
-  const bytes = crypto.randomBytes(len);
-  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
-}
-
-/** FR-A9, §12-Q7 기본안: 30일 유효, 재발급하면 이전 코드는 무효가 된다. */
-export async function issueSignupCode(ctx: AuthContext, id: Types.ObjectId) {
-  const member = await findActive(ctx, id);
-  if (member.userId) throw new AppError("ALREADY_LINKED");
-  const expiresAt = new Date(Date.now() + config.signupCodeDays * 24 * 60 * 60_000);
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      const doc = await SignupCode.findOneAndUpdate(
-        { memberId: id },
-        { $set: { academyId: ctx.academyId, code: randomCode(), usedAt: null, expiresAt } },
-        { upsert: true, returnDocument: "after" },
-      ).lean();
-      return { code: doc!.code, expiresAt: doc!.expiresAt };
-    } catch (err) {
-      if ((err as { code?: number }).code !== 11000) throw err;
-    }
-  }
-  throw new Error("가입 코드 생성 실패");
+  // 회원 계정은 지우지 않고 아카데미 연결만 푼다. 다음 로그인 때 다른 연결 코드를 넣을 수 있다.
+  if (member.userId) await User.updateOne({ _id: member.userId, role: "MEMBER" }, { $set: { academyId: null } });
 }
 
 // ---- 신분확인 사진: public/ 밖 비공개 디렉터리에 저장하고 업체 계정만 API로 읽는다 ----

@@ -35,29 +35,29 @@ function MemberPicker({ selected, onChange, exclude = [] }: {
   return (
     <div>
       {selected.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1">
+        <div className="mb-2 flex flex-wrap gap-2">
           {selected.map((m) => (
             <button key={m._id} type="button" onClick={() => onChange(selected.filter((x) => x._id !== m._id))}
-              className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs text-emerald-900">{m.name} ✕</button>
+              className="rounded-full bg-emerald-100 px-4 py-2 text-xs text-emerald-900">{m.name} ✕</button>
           ))}
         </div>
       )}
       <Input placeholder="이름 또는 연락처 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-      <ul className="mt-1 max-h-40 overflow-y-auto rounded-2xl border border-zinc-100">
+      <ul className="mt-2 max-h-40 overflow-y-auto rounded-2xl border border-zinc-100">
         {rows.filter((r) => !exclude.includes(r._id)).map((r) => (
           <li key={r._id}>
             <button type="button" disabled={chosen.has(r._id)}
               onClick={() => onChange([...selected, r])}
-              className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-zinc-50 disabled:opacity-40">
+              className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-zinc-50 disabled:opacity-40">
               <span>{r.name} <span className="text-xs text-zinc-500">{r.phone}</span></span>
-              <span className="flex gap-1">
+              <span className="flex gap-2">
                 {r.paused && <Badge tone="amber">정지</Badge>}
                 <Badge tone={r.available > 0 ? "green" : "rose"}>예약 가능 {r.available}</Badge>
               </span>
             </button>
           </li>
         ))}
-        {rows.length === 0 && <li className="px-3 py-2 text-sm text-zinc-500">회원이 없습니다.</li>}
+        {rows.length === 0 && <li className="px-4 py-2 text-sm text-zinc-500">회원이 없습니다.</li>}
       </ul>
     </div>
   );
@@ -107,8 +107,8 @@ export function CreateLessonModal({ onClose, onSaved, initial }: {
 
   return (
     <Modal open onClose={onClose} title={isMember ? "레슨 예약" : "레슨 등록"}>
-      <form onSubmit={submit} className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
+      <form onSubmit={submit} className="space-y-6">
+        <div className="grid grid-cols-2 gap-6">
           <Field label="날짜"><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="시작 시각" hint={isMember
             ? `10분 단위 · ${(coupons.find((p) => p._id === productId) ?? coupons[coupons.length - 1])?.lessonMinutes ?? me.rules.lessonMinutes}분 레슨`
@@ -137,7 +137,7 @@ export function CreateLessonModal({ onClose, onSaved, initial }: {
         {!isMember && <Field label="메모"><Textarea value={memo} onChange={(e) => setMemo(e.target.value)} /></Field>}
         {isMember && coupons.length === 0 && <ErrorText error="예약할 수 있는 쿠폰형 수강권이 없습니다." />}
         <ErrorText error={error} />
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>닫기</Button>
           <Button type="submit" disabled={busy || (!isMember && members.length === 0) || (isMember && coupons.length === 0)}>
             {busy ? "저장 중…" : isMember ? "예약" : "등록"}
@@ -193,17 +193,17 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
 
   return (
     <Modal open onClose={onClose} title="레슨 상세">
-      <div className="space-y-4">
+      <div className="space-y-6">
         <div className="rounded-2xl bg-zinc-50 p-4 text-[15px]">
           <p className="font-semibold">{date} ({WEEKDAYS[weekday(date)]}) {kstTime(data.startAt)}–{kstTime(data.endAt)}</p>
           <p className="text-zinc-600">선생님: {data.coach?.name}{data.groupSize && data.groupSize > 1 ? ` · 단체 ${data.groupSize}명` : ""}</p>
-          {data.memo && <p className="mt-1 whitespace-pre-wrap text-zinc-600">{data.memo}</p>}
+          {data.memo && <p className="mt-2 whitespace-pre-wrap text-zinc-600">{data.memo}</p>}
           {data.status === "CANCELED" && <Badge tone="rose">취소된 레슨</Badge>}
         </div>
 
         <ul className="divide-y divide-zinc-100 rounded-2xl border border-zinc-100">
           {(data.participants ?? []).map((p) => (
-            <li key={p._id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+            <li key={p._id} className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
               <div className="min-w-0 flex-1">
                 <p className={cx("font-medium", p.status === "CANCELED" && "text-zinc-400 line-through")}>{p.memberName}</p>
                 <p className="text-xs text-zinc-500">{p.productName}{p.pausedOnDate && " · 휴회 기간"}</p>
@@ -212,7 +212,7 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
                 {PARTICIPANT_LABEL[p.status]}
               </Badge>
               {isAcademy && p.status !== "CANCELED" && (
-                <div className="flex gap-1">
+                <div className="flex gap-2">
                   {p.status !== "COMPLETED" && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setStatus(p._id, "COMPLETED")}>완료</Button>}
                   {p.status !== "NO_SHOW" && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setStatus(p._id, "NO_SHOW")}>노쇼</Button>}
                   {p.status === "RESERVED" && <Button variant="danger" size="sm" disabled={busy} onClick={() => setStatus(p._id, "CANCELED")}>취소</Button>}
@@ -230,8 +230,8 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
         {isAcademy && data.status !== "CANCELED" && (
           <>
             {editing ? (
-              <div className="space-y-3 rounded-2xl bg-zinc-50 p-4">
-                <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-6 rounded-2xl bg-zinc-50 p-4">
+                <div className="grid grid-cols-2 gap-6">
                   <Field label="날짜"><Input type="date" value={edit.date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} /></Field>
                   <Field label="시각"><Input type="time" step={600} value={edit.time} onChange={(e) => setEdit({ ...edit, time: e.target.value })} /></Field>
                 </div>
@@ -330,7 +330,7 @@ export function EventModal({ event, initial, onClose, onSaved }: {
   const valid = form.startDate && form.endDate && form.startDate <= form.endDate;
   return (
     <Modal open onClose={onClose} title={event ? "종일 일정 수정" : "종일 일정 추가"}>
-      <form className="space-y-3" onSubmit={(e) => {
+      <form className="space-y-6" onSubmit={(e) => {
         e.preventDefault();
         run(() => event
           ? api(`/api/events/${event._id}`, { method: "PATCH", json: form })
@@ -340,7 +340,7 @@ export function EventModal({ event, initial, onClose, onSaved }: {
           <Input required autoFocus maxLength={100} placeholder="예: 휴무일, 동계 대회" value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-6">
           <Field label="시작일">
             <Input type="date" required value={form.startDate}
               onChange={(e) => setForm({ ...form, startDate: e.target.value, endDate: form.endDate < e.target.value ? e.target.value : form.endDate })} />
@@ -353,7 +353,7 @@ export function EventModal({ event, initial, onClose, onSaved }: {
         {valid && <p className="text-xs text-zinc-500">{range(form.startDate, form.endDate)}</p>}
         <Field label="메모"><Textarea value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} /></Field>
         <ErrorText error={error} />
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex items-center gap-2 pt-2">
           {event && (
             <Button type="button" variant="danger" disabled={busy}
               onClick={() => confirm("이 일정을 삭제할까요?") && run(() => api(`/api/events/${event._id}`, { method: "DELETE" }), "일정을 삭제했습니다")}>

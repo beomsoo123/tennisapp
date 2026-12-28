@@ -1,6 +1,7 @@
 export type ErrorCode =
   | "VALIDATION_ERROR"
-  | "INVALID_SIGNUP_CODE"
+  | "NO_ACADEMY"
+  | "INVALID_JOIN_CODE"
   | "INVALID_CREDENTIALS"
   | "INVALID_RESET_TOKEN"
   | "UNAUTHORIZED"
@@ -18,7 +19,8 @@ export type ErrorCode =
 
 const STATUS: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
-  INVALID_SIGNUP_CODE: 400,
+  NO_ACADEMY: 403,
+  INVALID_JOIN_CODE: 400,
   INVALID_RESET_TOKEN: 400,
   INVALID_CREDENTIALS: 401,
   UNAUTHORIZED: 401,
@@ -37,7 +39,8 @@ const STATUS: Record<ErrorCode, number> = {
 
 const DEFAULT_MESSAGE: Record<ErrorCode, string> = {
   VALIDATION_ERROR: "입력값이 올바르지 않습니다.",
-  INVALID_SIGNUP_CODE: "가입 코드가 잘못되었거나 이미 사용되었습니다.",
+  NO_ACADEMY: "아직 아카데미에 연결되지 않았습니다. 아카데미에서 받은 연결 코드를 입력하세요.",
+  INVALID_JOIN_CODE: "연결 코드가 맞지 않습니다. 아카데미에 코드를 다시 확인해 주세요.",
   INVALID_RESET_TOKEN: "재설정 링크가 잘못되었거나 만료되었습니다.",
   INVALID_CREDENTIALS: "이메일 또는 비밀번호가 올바르지 않습니다.",
   UNAUTHORIZED: "로그인이 필요합니다.",

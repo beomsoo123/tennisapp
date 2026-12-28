@@ -41,15 +41,15 @@ function ResetForm() {
 
   if (done) {
     return (
-      <div className="space-y-4 text-center">
+      <div className="space-y-2 text-center">
         <p className="text-sm text-zinc-700">{done}</p>
-        <Link href="/login" className="font-medium text-emerald-700">로그인으로</Link>
+        <Link href="/login" className="inline-flex min-h-12 items-center font-medium text-emerald-700">로그인으로</Link>
       </div>
     );
   }
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <h1 className="pb-1 text-center text-lg font-bold tracking-tight">{token ? "새 비밀번호 설정" : "비밀번호 찾기"}</h1>
+    <form onSubmit={submit} className="space-y-2">
+      <h1 className="pb-2 text-center text-lg font-bold tracking-tight">{token ? "새 비밀번호 설정" : "비밀번호 찾기"}</h1>
       {token ? (
         <FloatingInput label="새 비밀번호" hint="8자 이상" type="password" autoComplete="new-password" minLength={8} required
           value={value} onChange={(e) => setValue(e.target.value)} shake={shake} invalid={shake > 0 && !!error} />
@@ -59,7 +59,7 @@ function ResetForm() {
       )}
       <ErrorText error={error} />
       <Button type="submit" disabled={busy} size="lg">{token ? "변경" : "재설정 링크 보내기"}</Button>
-      <p className="text-center text-sm"><Link href="/login" className="text-zinc-600">로그인으로 돌아가기</Link></p>
+      <p className="text-center text-sm"><Link href="/login" className="inline-flex min-h-12 items-center text-zinc-600">로그인으로 돌아가기</Link></p>
     </form>
   );
 }
