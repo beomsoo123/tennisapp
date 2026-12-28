@@ -3,7 +3,7 @@ import { IconTile, type IconName } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui";
-import { markIntroDone } from "@/lib/intro";
+import { homePath } from "@/lib/intro";
 
 type Permission = NotificationPermission | "unsupported";
 
@@ -22,15 +22,14 @@ const noop = () => () => {};
 
 /**
  * 권한 요청: 이 앱이 쓰는 권한은 알림뿐이다 (레슨 전날·시작 전, 예약 변경).
- * 허용하든 나중에 하든 로그인으로 넘어가고, 다시 묻지 않는다. 알림 설정 화면에서 언제든 바꿀 수 있다.
+ * 허용하든 나중에 하든 로그인(또는 앱 안)으로 넘어간다. 아직 묻지 않은 기기에서만 이 화면이 나온다.
  */
 export default function PermissionsPage() {
   const router = useRouter();
   const permission = useSyncExternalStore(noop, readPermission, () => null);
 
-  function next() {
-    markIntroDone();
-    router.replace("/login");
+  async function next() {
+    router.replace(await homePath());
   }
 
   async function allow() {

@@ -1,21 +1,26 @@
 "use client";
-import { IconTile, type IconName } from "@/components/icons";
+import { Icon } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, cx } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
+import { hideIntro, homePath, shouldAskPermission } from "@/lib/intro";
 
-/** 온보딩 소개 장면. 손가락으로 옆으로 넘기거나 [다음]을 누른다. */
+/**
+ * 온보딩 소개 장면. 앱을 켤 때마다 나오고, 손가락으로 옆으로 넘기거나 [다음]을 누른다.
+ * 그림은 public/onboarding/의 마크 모양 타일(초록 둥근 사각형 + 흰 원 + 그림)이다.
+ */
 const SLIDES = [
-  { icon: "note", title: `${APP_NAME}에 오신 걸 환영해요`, body: "수강권 잔여 횟수와 레슨 일정을\n한 권의 노트처럼 한곳에서 봅니다." },
-  { icon: "calendarCheck", title: "비어 있는 시간을 바로 찾아요", body: "가능 시간에서 날짜와 시각을 고르면\n그 시간으로 바로 예약됩니다." },
-  { icon: "link", title: "코드 하나로 아카데미에 연결", body: "가입한 뒤 아카데미에서 받은 6자리 코드를 넣으면\n내 수강권이 바로 보입니다." },
-] as const satisfies readonly { icon: IconName; title: string; body: string }[];
+  { image: "/onboarding/welcome.svg", title: `${APP_NAME}에 오신 걸 환영해요`, body: "수강권 잔여 횟수와 레슨 일정을\n한 권의 노트처럼 한곳에서 봅니다." },
+  { image: "/onboarding/clock.svg", title: "비어 있는 시간을 바로 찾아요", body: "가능 시간에서 날짜와 시각을 고르면\n그 시간으로 바로 예약됩니다." },
+  { image: "/onboarding/link.svg", title: "코드 하나로 아카데미에 연결", body: "가입한 뒤 아카데미에서 받은 6자리 코드를 넣으면\n내 수강권이 바로 보입니다." },
+] as const;
 
 export default function WelcomePage() {
   const router = useRouter();
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  const [dontShow, setDontShow] = useState(false);
   const last = index === SLIDES.length - 1;
 
   /** 옆으로 넘기면 지금 장면 번호를 맞춘다 */
@@ -27,7 +32,11 @@ export default function WelcomePage() {
     const el = trackRef.current;
     el?.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
   }
-  const finish = () => router.push("/permissions");
+  /** 건너뛰기·시작하기: 고른 경우 다음부터 안 보이게 하고, 알림을 아직 안 물었으면 권한 화면으로 */
+  async function finish() {
+    if (dontShow) hideIntro();
+    router.replace(shouldAskPermission() ? "/permissions" : await homePath());
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -41,7 +50,8 @@ export default function WelcomePage() {
         {SLIDES.map((s, i) => (
           <section key={s.title} aria-hidden={i !== index}
             className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-6 px-6 text-center">
-            <IconTile name={s.icon} size={128} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- 작은 SVG라 최적화할 것이 없다 */}
+            <img src={s.image} alt="" width={128} height={128} className="h-32 w-32 drop-shadow-[0_8px_16px_rgba(30,107,71,0.18)]" />
             <div className="flex flex-col gap-2">
               <h1 className="text-2xl font-bold tracking-tight">{s.title}</h1>
               <p className="whitespace-pre-line text-[15px] text-zinc-500">{s.body}</p>
@@ -59,8 +69,19 @@ export default function WelcomePage() {
             </button>
           ))}
         </div>
-        <Button size="lg" onClick={() => (last ? finish() : goTo(index + 1))}>{last ? "시작하기" : "다음"}</Button>
+        <div className="flex flex-col gap-2">
+          <Button size="lg" onClick={() => (last ? finish() : goTo(index + 1))}>{last ? "시작하기" : "다음"}</Button>
+          <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 text-sm font-medium text-zinc-500">
+            <input type="checkbox" className="peer sr-only" checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} />
+            <span aria-hidden className={cx("flex h-6 w-6 items-center justify-center rounded-lg border-2 transition peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500",
+              dontShow ? "border-[#1E6B47] bg-[#1E6B47] text-white" : "border-zinc-300 text-transparent")}>
+              <Icon name="tick" size={16} />
+            </span>
+            앞으로 이 화면 보지 않기
+          </label>
+        </div>
       </div>
     </div>
   );
 }
+
