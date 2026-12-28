@@ -7,7 +7,7 @@ export default function RootError({ error, retry }: { error: unknown; retry: () 
   useEffect(() => { console.error(error); }, [error]);
   return (
     <main className="min-h-dvh bg-zinc-100">
-      <StuckScreen icon="🧩" title="문제가 생겼어요" description="잠시 후 다시 시도해 주세요." onRetry={retry} />
+      <StuckScreen icon="refresh" title="문제가 생겼어요" description="잠시 후 다시 시도해 주세요." onRetry={retry} />
     </main>
   );
 }

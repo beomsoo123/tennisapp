@@ -1,4 +1,5 @@
 "use client";
+import { IconTile, type IconName } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button, cx } from "@/components/ui";
@@ -6,10 +7,10 @@ import { APP_NAME } from "@/lib/brand";
 
 /** 온보딩 소개 장면. 손가락으로 옆으로 넘기거나 [다음]을 누른다. */
 const SLIDES = [
-  { icon: "🎾", title: `${APP_NAME}에 오신 걸 환영해요`, body: "수강권 잔여 횟수와 레슨 일정을\n한 권의 노트처럼 한곳에서 봅니다." },
-  { icon: "📅", title: "비어 있는 시간을 바로 찾아요", body: "가능 시간에서 날짜와 시각을 고르면\n그 시간으로 바로 예약됩니다." },
-  { icon: "🔗", title: "코드 하나로 아카데미에 연결", body: "가입한 뒤 아카데미에서 받은 6자리 코드를 넣으면\n내 수강권이 바로 보입니다." },
-] as const;
+  { icon: "note", title: `${APP_NAME}에 오신 걸 환영해요`, body: "수강권 잔여 횟수와 레슨 일정을\n한 권의 노트처럼 한곳에서 봅니다." },
+  { icon: "calendarCheck", title: "비어 있는 시간을 바로 찾아요", body: "가능 시간에서 날짜와 시각을 고르면\n그 시간으로 바로 예약됩니다." },
+  { icon: "link", title: "코드 하나로 아카데미에 연결", body: "가입한 뒤 아카데미에서 받은 6자리 코드를 넣으면\n내 수강권이 바로 보입니다." },
+] as const satisfies readonly { icon: IconName; title: string; body: string }[];
 
 export default function WelcomePage() {
   const router = useRouter();
@@ -40,7 +41,7 @@ export default function WelcomePage() {
         {SLIDES.map((s, i) => (
           <section key={s.title} aria-hidden={i !== index}
             className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-6 px-6 text-center">
-            <div aria-hidden className="flex h-32 w-32 items-center justify-center rounded-[40px] bg-emerald-50 text-6xl">{s.icon}</div>
+            <IconTile name={s.icon} size={128} />
             <div className="flex flex-col gap-2">
               <h1 className="text-2xl font-bold tracking-tight">{s.title}</h1>
               <p className="whitespace-pre-line text-[15px] text-zinc-500">{s.body}</p>

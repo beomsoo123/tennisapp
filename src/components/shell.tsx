@@ -2,21 +2,22 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/components/session";
+import { Icon, type IconName } from "@/components/icons";
 import { ThemeToggle } from "@/components/theme";
 import { cx } from "@/components/ui";
 import { api } from "@/lib/client";
 
-const ACADEMY_NAV = [
-  { href: "/dashboard", label: "대시보드", icon: "▦" },
-  { href: "/calendar", label: "캘린더", icon: "◷" },
-  { href: "/members", label: "회원", icon: "☺" },
-  { href: "/products", label: "상품", icon: "▤" },
-  { href: "/coaches", label: "선생님", icon: "✦" },
+const ACADEMY_NAV: { href: string; label: string; icon: IconName }[] = [
+  { href: "/dashboard", label: "대시보드", icon: "dashboard" },
+  { href: "/calendar", label: "캘린더", icon: "calendar" },
+  { href: "/members", label: "회원", icon: "users" },
+  { href: "/products", label: "상품", icon: "ticket" },
+  { href: "/coaches", label: "선생님", icon: "coach" },
 ];
-const MEMBER_NAV = [
-  { href: "/calendar", label: "캘린더", icon: "◷" },
-  { href: "/my", label: "내 수강권", icon: "▤" },
-  { href: "/settings", label: "알림", icon: "◔" },
+const MEMBER_NAV: { href: string; label: string; icon: IconName }[] = [
+  { href: "/calendar", label: "캘린더", icon: "calendar" },
+  { href: "/my", label: "내 수강권", icon: "ticket" },
+  { href: "/settings", label: "알림", icon: "bell" },
 ];
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -45,12 +46,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {nav.map((n) => (
             <Link key={n.href} href={n.href}
               className={cx("flex h-12 items-center gap-2 rounded-xl px-4 text-[15px] transition", pathname.startsWith(n.href) ? "bg-zinc-100 font-bold text-zinc-900" : "font-medium text-zinc-600 hover:bg-zinc-50")}>
-              <span className={cx("w-5 text-center text-base", pathname.startsWith(n.href) ? "text-emerald-600" : "text-zinc-400")} aria-hidden>{n.icon}</span>{n.label}
+              <Icon name={n.icon} size={20} className={pathname.startsWith(n.href) ? "text-[#1E6B47] dark:text-emerald-300" : "text-zinc-400"} />{n.label}
             </Link>
           ))}
           {me.role === "ACADEMY" && (
             <Link href="/settings" className={cx("flex h-12 items-center gap-2 rounded-xl px-4 text-[15px] transition", pathname.startsWith("/settings") ? "bg-zinc-100 font-bold text-zinc-900" : "font-medium text-zinc-600 hover:bg-zinc-50")}>
-              <span className={cx("w-5 text-center text-base", pathname.startsWith("/settings") ? "text-emerald-600" : "text-zinc-400")} aria-hidden>◔</span>알림 설정
+              <Icon name="bell" size={20} className={pathname.startsWith("/settings") ? "text-[#1E6B47] dark:text-emerald-300" : "text-zinc-400"} />알림 설정
             </Link>
           )}
         </nav>
@@ -74,7 +75,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {nav.map((n) => (
           <Link key={n.href} href={n.href}
             className={cx("flex min-h-16 flex-1 flex-col items-center justify-center gap-2 py-2 text-[11px] transition active:scale-95", pathname.startsWith(n.href) ? "font-bold text-zinc-900" : "font-medium text-zinc-400")}>
-            <span className={cx("text-xl leading-none", pathname.startsWith(n.href) && "text-emerald-600")} aria-hidden>{n.icon}</span>{n.label}
+            <Icon name={n.icon} size={24} className={pathname.startsWith(n.href) ? "text-[#1E6B47] dark:text-emerald-300" : ""} />{n.label}
           </Link>
         ))}
       </nav>

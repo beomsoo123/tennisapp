@@ -42,7 +42,7 @@ export default function DashboardPage() {
             <Link href="/calendar?view=day" className="inline-flex min-h-12 items-center text-sm font-medium text-zinc-500 hover:text-zinc-700">캘린더 ›</Link>
           </div>
           {data.todayLessons.length === 0 ? (
-            <EmptyState icon="🎾" title="오늘 잡힌 레슨이 없어요"
+            <EmptyState icon="calendar" title="오늘 잡힌 레슨이 없어요"
               action={<Link href="/calendar"><Button variant="secondary" size="sm">캘린더에서 레슨 잡기</Button></Link>} />
           ) : (
             <ul className="space-y-2">
@@ -62,7 +62,7 @@ export default function DashboardPage() {
         <Card>
           <h2 className="mb-2 text-lg font-bold tracking-tight">잔여 2회 이하 회원</h2>
           {data.lowRemaining.length === 0 ? (
-            <EmptyState icon="✅" title="잔여가 넉넉해요" description="잔여 2회 이하인 회원이 생기면 여기에 보입니다." />
+            <EmptyState icon="check" title="잔여가 넉넉해요" description="잔여 2회 이하인 회원이 생기면 여기에 보입니다." />
           ) : (
             <ul>
               {data.lowRemaining.map((m) => (

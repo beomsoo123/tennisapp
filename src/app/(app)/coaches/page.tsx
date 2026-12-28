@@ -41,7 +41,7 @@ export default function CoachesPage() {
             ))}
           </div>
         ) : items?.length === 0 ? (
-          <EmptyState icon="🧑‍🏫" title="아직 선생님이 없어요" description="레슨을 잡으려면 먼저 위에서 선생님을 추가하세요." />
+          <EmptyState icon="coach" title="아직 선생님이 없어요" description="레슨을 잡으려면 먼저 위에서 선생님을 추가하세요." />
         ) : (
           <ul className="divide-y divide-zinc-100">
             {items?.map((c) => (

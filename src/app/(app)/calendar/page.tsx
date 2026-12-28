@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "@/components/icons";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CreateLessonModal, EventModal, LessonDetailModal } from "@/components/calendar/modals";
@@ -123,7 +124,7 @@ function CalendarInner() {
             aria-label={`미니 달력 열기 (${title(view, anchor)})`}
             className={cx("inline-flex h-12 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-sm font-medium lg:hidden",
               miniOpen ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-200 bg-white text-zinc-700")}>
-            📅 미니달력
+            <Icon name="calendar" size={18} className="mr-2" />미니달력
           </button>
           <button type="button" onClick={() => setFinding(true)}
             className="inline-flex h-12 shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-600 bg-white px-4 text-sm font-semibold tracking-normal text-emerald-700 lg:hidden">
@@ -185,7 +186,7 @@ function CalendarInner() {
       )}
       {loaded !== null && <ErrorText error={error} />}
       {loaded === `${view}:${anchor}` && lessons.length === 0 && events.length === 0 && (
-        <EmptyState icon="🗓️" title="이 기간에는 잡힌 일정이 없어요"
+        <EmptyState icon="calendar" title="이 기간에는 잡힌 일정이 없어요"
           description={isAcademy ? "빈 시간을 누르거나 [가능 시간]에서 레슨을 잡으세요." : "[가능 시간]에서 비어 있는 시간을 찾아 예약하세요."}
           action={<Button variant="secondary" size="sm" onClick={() => setFinding(true)}>가능 시간 보기</Button>} />
       )}

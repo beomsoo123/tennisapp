@@ -6,7 +6,7 @@ import { StuckScreen } from "@/components/stuck";
 export default function AppError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => { console.error(error); }, [error]);
   return (
-    <StuckScreen icon="🧩" title="화면을 불러오다 문제가 생겼어요"
+    <StuckScreen icon="refresh" title="화면을 불러오다 문제가 생겼어요"
       description="잠시 후 다시 시도해 주세요. 계속되면 앱을 껐다 켜 주세요." onRetry={retry} />
   );
 }

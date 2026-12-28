@@ -32,9 +32,9 @@ export default function MembersPage() {
       <Card flush>
         {!data && loading ? <MemberRowsSkeleton /> : data?.items.length === 0 ? (
           query ? (
-            <EmptyState icon="🔍" title="검색 결과가 없어요" description={`"${query}"와 맞는 이름이나 연락처가 없습니다.`} />
+            <EmptyState icon="search" title="검색 결과가 없어요" description={`"${query}"와 맞는 이름이나 연락처가 없습니다.`} />
           ) : (
-            <EmptyState icon="🙋" title="아직 회원이 없어요"
+            <EmptyState icon="userPlus" title="아직 회원이 없어요"
               description="회원을 직접 등록하거나, 위의 연결 코드를 알려 주면 회원이 가입해 자동으로 등록됩니다."
               action={<Link href="/members/new"><Button size="sm">회원 등록</Button></Link>} />
           )

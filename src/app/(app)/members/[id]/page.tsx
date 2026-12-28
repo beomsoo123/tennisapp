@@ -134,7 +134,7 @@ export default function MemberDetailPage() {
           <Button onClick={() => setAction({ kind: "enroll" })}>+ 결제 등록</Button>
         </div>
         {d.products.length === 0 ? (
-          <EmptyState icon="🎟️" title="수강권이 없어요" description="결제 등록을 하면 레슨을 잡을 수 있습니다."
+          <EmptyState icon="ticket" title="수강권이 없어요" description="결제 등록을 하면 레슨을 잡을 수 있습니다."
             action={<Button size="sm" onClick={() => setAction({ kind: "enroll" })}>결제 등록</Button>} />
         ) : (
           <ul className="space-y-2">

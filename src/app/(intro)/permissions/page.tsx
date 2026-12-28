@@ -1,10 +1,18 @@
 "use client";
+import { IconTile, type IconName } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui";
 import { markIntroDone } from "@/lib/intro";
 
 type Permission = NotificationPermission | "unsupported";
+
+/** 알림을 켜면 받는 것 */
+const ALERTS: readonly (readonly [IconName, string])[] = [
+  ["clock", "레슨 전날 저녁, 시작 전 알림"],
+  ["repeat", "예약이 바뀌거나 취소될 때"],
+  ["ticket", "수강권 잔여가 얼마 남지 않았을 때"],
+];
 
 /** 브라우저가 알려 주는 지금 알림 권한. 서버 렌더링 때는 모르므로 null. */
 function readPermission(): Permission {
@@ -48,13 +56,9 @@ export default function PermissionsPage() {
           <p className="text-[15px] text-zinc-500">레슨을 놓치지 않게 필요한 때만 알려 드려요.</p>
         </div>
         <ul className="flex flex-col gap-2 rounded-3xl bg-white p-4">
-          {[
-            ["⏰", "레슨 전날 저녁, 시작 전 알림"],
-            ["🔁", "예약이 바뀌거나 취소될 때"],
-            ["🎟️", "수강권 잔여가 얼마 남지 않았을 때"],
-          ].map(([icon, text]) => (
+          {ALERTS.map(([icon, text]) => (
             <li key={text} className="flex min-h-12 items-center gap-4">
-              <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-xl">{icon}</span>
+              <IconTile name={icon} />
               <span className="text-[15px] font-medium">{text}</span>
             </li>
           ))}

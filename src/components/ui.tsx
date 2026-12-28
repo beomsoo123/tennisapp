@@ -1,4 +1,5 @@
 "use client";
+import { IconTile, type IconName } from "@/components/icons";
 import {
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
   useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
@@ -122,13 +123,13 @@ export function Empty({ children }: { children: ReactNode }) {
  * 빈 상태: 보여 줄 것이 없을 때 이유와 다음 할 일을 알려 준다.
  * 그림·제목·설명은 한 묶음(8), 버튼은 다른 묶음(24)이다.
  */
-export function EmptyState({ icon = "🗒️", title, description, action }: {
-  icon?: string; title?: string; description?: ReactNode; action?: ReactNode;
+export function EmptyState({ icon = "note", title, description, action }: {
+  icon?: IconName; title?: string; description?: ReactNode; action?: ReactNode;
 }) {
   return (
     <div className="flex flex-col items-center gap-6 px-4 py-6 text-center">
       <div className="flex flex-col items-center gap-2">
-        <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-100 text-2xl">{icon}</span>
+        <IconTile name={icon} />
         {title && <p className="text-[16px] font-bold tracking-tight text-zinc-800">{title}</p>}
         {description && <p className="text-sm text-zinc-500">{description}</p>}
       </div>
@@ -144,7 +145,7 @@ export function ErrorState({ message, onRetry, title = "불러오지 못했어�
   return (
     <div role="alert" className="flex flex-col items-center gap-6 rounded-3xl bg-white px-4 py-6 text-center">
       <div className="flex flex-col items-center gap-2">
-        <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-2xl">⚠️</span>
+        <IconTile name="alert" tone="danger" />
         <p className="text-[16px] font-bold tracking-tight text-zinc-800">{title}</p>
         <p className="text-sm text-zinc-500">{message ?? "잠시 후 다시 시도해 주세요."}<br />인터넷 연결을 확인해 주세요.</p>
       </div>

@@ -80,7 +80,7 @@ export function AvailabilityModal({ lengths, defaultMinutes, onClose, onPick }: 
               {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
           ) : data.days.every((d) => d.times.length === 0) ? (
-            <EmptyState icon="⏳" title="이 기간에는 빈 시간이 없어요" description="다음 2주를 보거나 다른 레슨 길이를 골라 보세요." />
+            <EmptyState icon="hourglass" title="이 기간에는 빈 시간이 없어요" description="다음 2주를 보거나 다른 레슨 길이를 골라 보세요." />
           ) : (
             <DayList days={data.days} onPick={setPicked} />
           )}

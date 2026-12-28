@@ -1,4 +1,5 @@
 "use client";
+import { IconTile, type IconName } from "@/components/icons";
 import Link from "next/link";
 import { Button } from "@/components/ui";
 
@@ -7,12 +8,12 @@ import { Button } from "@/components/ui";
  * 무슨 일인지, 무엇을 하면 되는지를 짧게 알려 주고 돌아갈 길을 둔다.
  */
 export function StuckScreen({ icon, title, description, onRetry }: {
-  icon: string; title: string; description: string; onRetry?: () => void;
+  icon: IconName; title: string; description: string; onRetry?: () => void;
 }) {
   return (
     <div className="mx-auto flex min-h-[60dvh] max-w-sm flex-col items-center justify-center gap-6 px-6 text-center">
       <div className="flex flex-col items-center gap-2">
-        <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-3xl bg-zinc-200/70 text-3xl">{icon}</span>
+        <IconTile name={icon} size={64} tone="neutral" />
         <h1 className="text-xl font-bold tracking-tight">{title}</h1>
         <p className="text-sm text-zinc-500">{description}</p>
       </div>

@@ -30,7 +30,7 @@ export default function MyProductsPage() {
           { value: "past", label: "지난 수강권", count: products.length - active.length },
         ] as const} />
       {shown.length === 0 ? (
-        <EmptyState icon="🎟️" title={tab === "active" ? "사용 중인 수강권이 없어요" : "지난 수강권이 없어요"}
+        <EmptyState icon="ticket" title={tab === "active" ? "사용 중인 수강권이 없어요" : "지난 수강권이 없어요"}
           description={tab === "active" ? "아카데미에 결제를 요청하면 여기에 보입니다." : "다 쓰거나 기간이 끝난 수강권이 여기에 모입니다."} />
       ) : (
         <ul className="space-y-2">

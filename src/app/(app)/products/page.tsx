@@ -33,7 +33,7 @@ export default function ProductsPage() {
             ))}
           </div>
         ) : items?.length === 0 ? (
-          <EmptyState icon="🎟️" title="아직 상품이 없어요" description="쿠폰형·정기형 상품을 만들면 회원에게 결제 등록할 수 있습니다."
+          <EmptyState icon="ticket" title="아직 상품이 없어요" description="쿠폰형·정기형 상품을 만들면 회원에게 결제 등록할 수 있습니다."
             action={<Button size="sm" onClick={() => setEditing("new")}>상품 등록</Button>} />
         ) : (
           <ul className="divide-y divide-zinc-100">
