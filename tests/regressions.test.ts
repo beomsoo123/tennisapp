@@ -8,7 +8,9 @@ import { CourtSlot, Lesson, MemberProduct, User } from "@/lib/models";
 import { confirmPasswordReset, login, signupAcademy } from "@/lib/services/auth";
 import { createProduct } from "@/lib/services/catalog";
 import { changeStatus, enroll } from "@/lib/services/enrollments";
-import { createLesson, updateLesson, updateParticipant } from "@/lib/services/lessons";
+import {
+  cancelRequestSchema, createLesson, decideCancel, listCancelRequests, requestCancel, updateLesson, updateParticipant,
+} from "@/lib/services/lessons";
 import { createMember } from "@/lib/services/members";
 import { couponFor, id, newAcademy, NOW, seed, setupTestDb } from "./helpers";
 
@@ -60,11 +62,27 @@ describe("로그인 잠금 동시성", () => {
   });
 });
 
-describe("회원 취소 권한", () => {
+describe("회원 취소 신청", () => {
   const asMember = (ctx: AuthContext, memberId: string): AuthContext =>
     ({ ...ctx, role: "MEMBER", memberId: new Types.ObjectId(memberId) });
+  const reason = { reason: "출장이 잡혔어요" };
+  const statusOf = async (lessonId: Types.ObjectId) => (await Lesson.findById(lessonId).lean())!.participants[0];
 
-  it("정기형 예약은 회원이 취소할 수 없다", async () => {
+  it("회원은 바로 취소하지 못하고 신청만 한다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    expect(await codeOf(updateParticipant(asMember(ctx, memberId), l._id, l.participants[0]._id, { status: "CANCELED" })))
+      .toBe("FORBIDDEN");
+    await requestCancel(asMember(ctx, memberId), l._id, l.participants[0]._id, reason, NOW);
+    const p = await statusOf(l._id);
+    expect(p.status).toBe("RESERVED");
+    expect(p.cancelRequest).toMatchObject({ reason: "출장이 잡혔어요", status: "PENDING" });
+    // 기다리는 신청이 있으면 다시 신청할 수 없다
+    expect(await codeOf(requestCancel(asMember(ctx, memberId), l._id, l.participants[0]._id, reason, NOW))).toBe("INVALID_STATE");
+    expect(await listCancelRequests(ctx)).toHaveLength(1);
+  });
+
+  it("정기형 예약도 신청할 수 있고, 승인하면 취소되고 횟수가 돌아온다", async () => {
     const { ctx, coachId } = await setup();
     const m = await createMember(ctx, { name: "정기", ...blank });
     const fixed = await createProduct(ctx, { name: "정기", type: "FIXED_SCHEDULE", totalCount: 1, price: 0, periodDays: 30 });
@@ -73,16 +91,43 @@ describe("회원 취소 권한", () => {
       schedule: { slots: [{ weekday: 3, startTime: "08:00" }], startsOn: "2027-01-02", coachId },
     }, NOW);
     const lesson = (await Lesson.findById(res.lessons[0]).lean())!;
-    expect(await codeOf(updateParticipant(asMember(ctx, id(m)), lesson._id, lesson.participants[0]._id, { status: "CANCELED" }, NOW)))
-      .toBe("FORBIDDEN");
+    const pid = lesson.participants[0]._id;
+    await requestCancel(asMember(ctx, id(m)), lesson._id, pid, reason, NOW);
+    await decideCancel(ctx, lesson._id, pid, { decision: "APPROVE" });
+    const p = await statusOf(lesson._id);
+    expect(p.status).toBe("CANCELED");
+    expect(p.cancelRequest?.status).toBe("APPROVED");
+    const mp = (await MemberProduct.findById(lesson.participants[0].memberProductId).lean())!;
+    expect(mp.reservedCount).toBe(0);
+    expect(await listCancelRequests(ctx)).toHaveLength(0);
   });
 
-  it("이미 시작한 레슨은 회원이 취소할 수 없다", async () => {
+  it("거절하면 예약은 그대로이고, 다시 신청할 수 있다", async () => {
     const { ctx, coachId, memberId } = await setup();
     const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    const pid = l.participants[0]._id;
+    await requestCancel(asMember(ctx, memberId), l._id, pid, reason, NOW);
+    await decideCancel(ctx, l._id, pid, { decision: "REJECT" });
+    const p = await statusOf(l._id);
+    expect(p.status).toBe("RESERVED");
+    expect(p.cancelRequest?.status).toBe("REJECTED");
+    await requestCancel(asMember(ctx, memberId), l._id, pid, { reason: "다시 부탁드려요" }, NOW);
+    expect((await statusOf(l._id)).cancelRequest?.status).toBe("PENDING");
+  });
+
+  it("사유가 비었거나 이미 시작한 레슨은 신청할 수 없다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    expect(cancelRequestSchema.safeParse({ reason: "   " }).success).toBe(false);
     const later = new Date("2027-01-10T02:00:00Z");
-    expect(await codeOf(updateParticipant(asMember(ctx, memberId), l._id, l.participants[0]._id, { status: "CANCELED" }, later)))
-      .toBe("FORBIDDEN");
+    expect(await codeOf(requestCancel(asMember(ctx, memberId), l._id, l.participants[0]._id, reason, later))).toBe("FORBIDDEN");
+  });
+
+  it("다른 회원의 예약에는 신청할 수 없다", async () => {
+    const { ctx, coachId, memberId } = await setup();
+    const other = await createMember(ctx, { name: "남", ...blank });
+    const l = await book(ctx, coachId, [memberId], "2027-01-10", "10:00");
+    expect(await codeOf(requestCancel(asMember(ctx, id(other)), l._id, l.participants[0]._id, reason, NOW))).toBe("NOT_FOUND");
   });
 });
 

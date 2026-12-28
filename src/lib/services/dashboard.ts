@@ -5,14 +5,14 @@ import { config } from "../config";
 import { Lesson, Member, MemberProduct, User } from "../models";
 import { kstMonthRange, todayKst } from "../time";
 import { isPausedOn, refreshExpired, remainingCount } from "./memberProducts";
-import { type CalendarLesson, listLessons } from "./lessons";
+import { type CalendarLesson, listCancelRequests, listLessons } from "./lessons";
 
 export async function dashboardSummary(ctx: AuthContext, now = new Date()) {
   await refreshExpired(ctx.academyId);
   const today = todayKst(now);
   const { from: monthFrom, to: monthTo } = kstMonthRange(today);
 
-  const [activeMembers, products, todayLessons, monthCompleted] = await Promise.all([
+  const [activeMembers, products, todayLessons, monthCompleted, cancelRequests] = await Promise.all([
     Member.find({ academyId: ctx.academyId, status: "ACTIVE" }, { name: 1, phone: 1 }).lean(),
     MemberProduct.find({ academyId: ctx.academyId, status: "ACTIVE" }).lean(),
     listLessons(ctx, { from: today, to: today }),
@@ -21,6 +21,7 @@ export async function dashboardSummary(ctx: AuthContext, now = new Date()) {
       startAt: { $gte: monthFrom, $lt: monthTo },
       "participants.status": "COMPLETED",
     }),
+    listCancelRequests(ctx),
   ]);
 
   const activeIds = new Set(activeMembers.map((m) => m._id.toString()));
@@ -55,6 +56,7 @@ export async function dashboardSummary(ctx: AuthContext, now = new Date()) {
     monthCompletedLessons: monthCompleted,
     lowRemaining,
     todayLessons: lessons,
+    cancelRequests,
   };
 }
 

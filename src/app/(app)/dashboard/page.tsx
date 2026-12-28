@@ -1,13 +1,23 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
+import { useToast } from "@/components/toast";
 import { useLoad } from "@/components/useLoad";
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, SkeletonScreen } from "@/components/ui";
-import { api, type CalLesson, kstTime, lessonTitle, TONE_CLASS, TONE_LABEL, toneOf } from "@/lib/client";
+import {
+  api, type CalLesson, errorMessage, kstDate, kstTime, lessonTitle, PRODUCT_TYPE_LABEL, TONE_CLASS, TONE_LABEL, toneOf, WEEKDAYS, weekday,
+} from "@/lib/client";
+
+/** 회원이 보낸 예약 취소 신청 (업체가 승인해야 취소된다) */
+interface CancelRequestRow {
+  lessonId: string; participantId: string; startAt: string; endAt: string; coachName: string;
+  memberId: string; memberName: string; productName: string; productType: string | null; reason: string; requestedAt: string;
+}
 
 interface Summary {
   activeMembers: number; pausedMembers: number; todayLessonCount: number; todayParticipantCount: number;
   monthCompletedLessons: number; lowRemaining: { _id: string; name: string; phone: string; remaining: number }[];
-  todayLessons: CalLesson[];
+  todayLessons: CalLesson[]; cancelRequests: CancelRequestRow[];
 }
 
 function Stat({ label, value, sub }: { label: string; value: number; sub?: string }) {
@@ -36,6 +46,7 @@ export default function DashboardPage() {
       </div>
       {/* 숫자 카드 묶음(8)과 아래 목록 카드들은 다른 묶음이라 24를 띄운다. */}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <CancelRequestsCard rows={data.cancelRequests} onChanged={reload} />
         <Card>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight">오늘 레슨</h2>
@@ -81,7 +92,64 @@ export default function DashboardPage() {
   );
 }
 
-/** 불러오는 동안: 숫자 카드 4개와 목록 카드 2개 자리 */
+/**
+ * 회원 취소 신청: 회원이 적은 사유를 보고 승인(예약 취소, 횟수 되돌림)하거나 거절(예약 유지)한다.
+ * 기다리는 신청이 없으면 빈 상태를 보여 준다.
+ */
+function CancelRequestsCard({ rows, onChanged }: { rows: CancelRequestRow[]; onChanged: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function decide(r: CancelRequestRow, decision: "APPROVE" | "REJECT") {
+    if (decision === "APPROVE" && !confirm(`${r.memberName} 회원의 예약을 취소할까요? 횟수는 되돌아갑니다.`)) return;
+    setBusy(r.participantId);
+    try {
+      await api(`/api/lessons/${r.lessonId}/participants/${r.participantId}/cancel-request`, { method: "PATCH", json: { decision } });
+      toast(decision === "APPROVE" ? "예약을 취소했습니다" : "취소 신청을 거절했습니다");
+      onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <div className="mb-2 flex items-center gap-2">
+        <h2 className="text-lg font-bold tracking-tight">취소 신청</h2>
+        {rows.length > 0 && <Badge tone="amber">{rows.length}건</Badge>}
+      </div>
+      {rows.length === 0 ? (
+        <EmptyState icon="check" title="기다리는 취소 신청이 없어요" description="회원이 예약 취소를 신청하면 사유와 함께 여기에 보입니다." />
+      ) : (
+        <ul className="divide-y divide-zinc-100">
+          {rows.map((r) => {
+            const d = kstDate(r.startAt);
+            return (
+              <li key={r.participantId} className="flex flex-col gap-2 py-4">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <Link href={`/members/${r.memberId}`} className="text-[16px] font-semibold hover:underline">{r.memberName}</Link>
+                  <span className="text-sm text-zinc-500">
+                    {Number(d.slice(5, 7))}/{Number(d.slice(8, 10))} ({WEEKDAYS[weekday(d)]}) {kstTime(r.startAt)} · {r.coachName}
+                    {r.productType && ` · ${PRODUCT_TYPE_LABEL[r.productType] ?? ""}`}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap rounded-xl bg-zinc-50 p-4 text-[15px] text-zinc-800">{r.reason}</p>
+                <div className="flex justify-end gap-2">
+                  <Button variant="secondary" size="sm" disabled={busy === r.participantId} onClick={() => decide(r, "REJECT")}>거절</Button>
+                  <Button variant="danger" size="sm" disabled={busy === r.participantId} onClick={() => decide(r, "APPROVE")}>취소 승인</Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** 불러오는 동안: 숫자 카드 4개와 목록 카드 3개 자리 */
 function DashboardSkeleton() {
   return (
     <SkeletonScreen>
@@ -95,7 +163,7 @@ function DashboardSkeleton() {
         ))}
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        {Array.from({ length: 2 }, (_, i) => (
+        {Array.from({ length: 3 }, (_, i) => (
           <div key={i} className="flex flex-col gap-2 rounded-3xl bg-white p-4">
             <Skeleton className="h-6 w-28" />
             <Skeleton className="h-12 w-full" />

@@ -97,7 +97,10 @@ export const TONE_LABEL: Record<BlockTone, string> = {
 export interface CalParticipant {
   _id: string; memberId: string; memberName: string; memberProductId: string;
   productName: string; productType: string | null; status: string; pausedOnDate: boolean;
+  /** 회원의 취소 신청. 업체가 승인해야 취소된다. */
+  cancelRequest?: CancelRequest | null;
 }
+export interface CancelRequest { reason: string; requestedAt: string; status: "PENDING" | "APPROVED" | "REJECTED"; decidedAt: string | null }
 export interface CalLesson {
   _id: string; startAt: string; endAt: string; status?: string; memo?: string;
   coach?: { _id: string; name: string }; participants?: CalParticipant[];

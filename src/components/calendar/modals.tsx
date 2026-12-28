@@ -4,7 +4,7 @@ import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { Badge, Button, cx, ErrorText, Field, Input, Modal, Select, Textarea } from "@/components/ui";
 import {
-  api, type CalEvent, type CalLesson, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, WEEKDAYS, weekday,
+  api, type CalEvent, type CalLesson, type CalParticipant, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, WEEKDAYS, weekday,
 } from "@/lib/client";
 
 interface MemberRow { _id: string; name: string; phone: string; remaining: number; available: number; paused: boolean }
@@ -164,8 +164,11 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
   const [adding, setAdding] = useState<MemberRow[]>([]);
   const isAcademy = me.role === "ACADEMY";
   const toast = useToast();
+  /** 창을 연 시각. 이미 시작한 레슨이면 취소 신청 버튼을 숨긴다 (서버도 막는다). */
+  const [openedAt] = useState(() => Date.now());
 
-  async function run(fn: () => Promise<CalLesson | void>, done: string) {
+  /** 요청을 보내고 결과를 반영한다. 성공하면 true. */
+  async function run(fn: () => Promise<CalLesson | void>, done: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
@@ -174,8 +177,10 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
       if (!isAcademy) await reload();
       onChanged();
       toast(done);
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -184,6 +189,10 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
   const STATUS_DONE: Record<string, string> = {
     COMPLETED: "완료 처리했습니다", NO_SHOW: "노쇼 처리했습니다", CANCELED: "예약을 취소했습니다",
   };
+  /** 업체: 회원의 취소 신청 승인·거절 */
+  const decide = (pid: string, decision: "APPROVE" | "REJECT") =>
+    run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${pid}/cancel-request`, { method: "PATCH", json: { decision } }),
+      decision === "APPROVE" ? "취소 신청을 승인했습니다" : "취소 신청을 거절했습니다");
   const setStatus = (pid: string, status: string) =>
     run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${pid}`, { method: "PATCH", json: { status } }), STATUS_DONE[status]);
 
@@ -218,9 +227,22 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
                   {p.status === "RESERVED" && <Button variant="danger" size="sm" disabled={busy} onClick={() => setStatus(p._id, "CANCELED")}>취소</Button>}
                 </div>
               )}
+              {p.cancelRequest?.status === "PENDING" && p.status === "RESERVED" && <Badge tone="amber">취소 신청 중</Badge>}
+              {isAcademy && p.status === "RESERVED" && p.cancelRequest?.status === "PENDING" && (
+                <div className="flex w-full flex-col gap-2 rounded-xl bg-amber-50 p-4">
+                  <p className="text-xs font-medium text-amber-800">회원 취소 신청 · {formatRequestedAt(p.cancelRequest.requestedAt)}</p>
+                  <p className="whitespace-pre-wrap text-[15px] text-zinc-800">{p.cancelRequest.reason}</p>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => decide(p._id, "REJECT")}>거절</Button>
+                    <Button variant="danger" size="sm" disabled={busy}
+                      onClick={() => confirm(`${p.memberName} 회원의 예약을 취소할까요? 횟수는 되돌아갑니다.`) && decide(p._id, "APPROVE")}>취소 승인</Button>
+                  </div>
+                </div>
+              )}
               {!isAcademy && p.status === "RESERVED" && (
-                <Button variant="danger" size="sm" disabled={busy}
-                  onClick={() => confirm("예약을 취소할까요?") && setStatus(p._id, "CANCELED")}>예약 취소</Button>
+                <MemberCancelRequest participant={p} disabled={busy} started={new Date(data.startAt).getTime() <= openedAt}
+                  onSubmit={(reason) => run(() => api<CalLesson>(`/api/lessons/${data._id}/participants/${p._id}/cancel-request`,
+                    { method: "POST", json: { reason } }), "취소 신청을 보냈습니다. 아카데미에서 확인하면 취소됩니다.")} />
               )}
             </li>
           ))}
@@ -273,6 +295,60 @@ export function LessonDetailModal({ lesson, onClose, onChanged }: {
         <ErrorText error={error} />
       </div>
     </Modal>
+  );
+}
+
+/** 신청 시각을 "1월 10일 14:05"처럼 짧게 */
+function formatRequestedAt(iso: string) {
+  const d = kstDate(iso);
+  return `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 ${kstTime(iso)}`;
+}
+
+/**
+ * 회원: 예약 취소 신청. 정기형·쿠폰형 모두 신청할 수 있고, 바로 취소되지 않는다.
+ * 사유를 적어 보내면 업체 계정에서 사유를 보고 승인(취소)하거나 거절한다.
+ */
+function MemberCancelRequest({ participant, disabled, started, onSubmit }: {
+  participant: CalParticipant; disabled: boolean; started: boolean; onSubmit: (reason: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const req = participant.cancelRequest;
+
+  if (req?.status === "PENDING") {
+    return (
+      <div className="flex w-full flex-col gap-2 rounded-xl bg-amber-50 p-4">
+        <p className="text-sm font-semibold text-amber-800">취소 신청을 보냈어요</p>
+        <p className="text-xs text-amber-800">아카데미에서 확인하면 취소됩니다. 그 전까지 예약은 그대로 있어요.</p>
+        <p className="whitespace-pre-wrap text-sm text-zinc-700">사유: {req.reason}</p>
+      </div>
+    );
+  }
+  if (started) return null;
+  if (!open) {
+    return (
+      <div className="flex w-full flex-col gap-2">
+        {req?.status === "REJECTED" && (
+          <p className="rounded-xl bg-zinc-50 p-4 text-xs text-zinc-600">지난 취소 신청은 아카데미에서 받아들이지 않았어요. 필요하면 다시 신청할 수 있어요.</p>
+        )}
+        <Button variant="secondary" disabled={disabled} onClick={() => setOpen(true)}>예약 취소 신청</Button>
+      </div>
+    );
+  }
+  return (
+    <form className="flex w-full flex-col gap-2 rounded-xl bg-zinc-50 p-4"
+      onSubmit={(e) => { e.preventDefault(); if (reason.trim()) onSubmit(reason.trim()).then((ok) => ok && setOpen(false)); }}>
+      <p className="text-sm font-semibold">아카데미에 취소를 신청합니다</p>
+      <p className="text-xs text-zinc-500">바로 취소되지 않고, 아카데미에서 사유를 확인한 뒤 취소됩니다.</p>
+      <Field label="취소 사유">
+        <Textarea autoFocus required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)}
+          placeholder="예) 출장이 잡혀서 이날은 못 갈 것 같아요" />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={() => { setOpen(false); setReason(""); }}>닫기</Button>
+        <Button type="submit" variant="danger" disabled={disabled || !reason.trim()}>취소 신청 보내기</Button>
+      </div>
+    </form>
   );
 }
 

@@ -50,6 +50,14 @@ export const participantUpdateSchema = z.object({
   status: z.enum(["COMPLETED", "NO_SHOW", "CANCELED"]),
 });
 
+export const cancelRequestSchema = z.object({
+  reason: z.string().trim().min(1, "취소 사유를 적어 주세요.").max(500, "취소 사유는 500자 이내로 적어 주세요."),
+});
+
+export const cancelDecisionSchema = z.object({
+  decision: z.enum(["APPROVE", "REJECT"]),
+});
+
 export const lessonRangeSchema = z.object({
   from: dateStr,
   to: dateStr,
@@ -322,22 +330,14 @@ export async function updateParticipant(
   lessonId: Types.ObjectId,
   pid: Types.ObjectId,
   input: z.infer<typeof participantUpdateSchema>,
-  now = new Date(),
 ) {
   const lesson = await Lesson.findOne({ _id: lessonId, academyId: ctx.academyId }).lean();
   const p = lesson?.participants.find((x) => x._id.equals(pid));
   if (!lesson || !p) throw new AppError("NOT_FOUND");
 
+  // 회원은 바로 취소하지 못하고 사유를 적어 취소 신청을 한다 (requestCancel). 업체가 승인하면 취소된다.
   if (ctx.role === "MEMBER") {
-    if (!p.memberId.equals(ctx.memberId!) || input.status !== "CANCELED") {
-      throw new AppError("FORBIDDEN", "본인 예약 취소만 할 수 있습니다.");
-    }
-    // §3: 회원이 직접 다룰 수 있는 것은 쿠폰형 예약뿐이다. 이미 시작한 레슨은 업체가 처리한다.
-    const coupon = await MemberProduct.exists({ _id: p.memberProductId, type: "COUPON" });
-    if (!coupon) throw new AppError("FORBIDDEN", "정기형 레슨은 아카데미에 취소를 요청하세요.");
-    if (lesson.startAt.getTime() <= now.getTime()) {
-      throw new AppError("FORBIDDEN", "이미 시작한 레슨은 취소할 수 없습니다.");
-    }
+    throw new AppError("FORBIDDEN", "예약 취소는 사유를 적어 아카데미에 신청해 주세요.");
   }
   const current = p.status as ParticipantStatus;
   const date = kstDate(lesson.startAt);
@@ -351,6 +351,7 @@ export async function updateParticipant(
       throw new AppError("INVALID_STATE", "상태가 이미 바뀌었습니다. 새로고침 후 다시 시도하세요.");
     }
     await release(p.memberProductId);
+    await settlePendingRequest(lessonId, pid, "APPROVED");
     await closeIfEmpty(lessonId);
     return getLesson(ctx, lessonId);
   }
@@ -373,6 +374,103 @@ export async function updateParticipant(
     await flipStatus(lessonId, pid, ["COMPLETED", "NO_SHOW"], input.status);
   }
   return getLesson(ctx, lessonId);
+}
+
+// ---------------------------------------------------------------------------
+// 회원의 취소 신청 → 업체의 승인·거절
+// ---------------------------------------------------------------------------
+
+/** 기다리는 취소 신청이 있으면 승인·거절로 닫는다. 업체가 직접 취소했을 때도 신청을 승인으로 닫는다. */
+async function settlePendingRequest(lessonId: Types.ObjectId, pid: Types.ObjectId, status: "APPROVED" | "REJECTED") {
+  await Lesson.updateOne(
+    { _id: lessonId, participants: { $elemMatch: { _id: pid, "cancelRequest.status": "PENDING" } } },
+    { $set: { "participants.$.cancelRequest.status": status, "participants.$.cancelRequest.decidedAt": new Date() } },
+  );
+}
+
+/**
+ * 회원: 본인 예약에 취소 신청. 정기형·쿠폰형 모두 된다. 바로 취소되지 않고, 업체가 사유를 보고 승인해야 취소된다.
+ * 예정(RESERVED)이고 아직 시작하지 않은 레슨만, 기다리는 신청이 없을 때만 신청할 수 있다.
+ */
+export async function requestCancel(
+  ctx: AuthContext,
+  lessonId: Types.ObjectId,
+  pid: Types.ObjectId,
+  input: z.infer<typeof cancelRequestSchema>,
+  now = new Date(),
+) {
+  if (ctx.role !== "MEMBER") throw new AppError("FORBIDDEN", "취소 신청은 회원 계정에서 합니다.");
+  const lesson = await Lesson.findOne({ _id: lessonId, academyId: ctx.academyId }).lean();
+  const p = lesson?.participants.find((x) => x._id.equals(pid));
+  if (!lesson || !p || !p.memberId.equals(ctx.memberId!)) throw new AppError("NOT_FOUND");
+  if (lesson.status !== "ACTIVE" || p.status !== "RESERVED") throw new AppError("INVALID_STATE", "취소 신청할 수 있는 예약이 아닙니다.");
+  if (lesson.startAt.getTime() <= now.getTime()) {
+    throw new AppError("FORBIDDEN", "이미 시작한 레슨은 취소 신청할 수 없습니다. 아카데미에 직접 문의해 주세요.");
+  }
+  const res = await Lesson.updateOne(
+    {
+      _id: lessonId,
+      participants: { $elemMatch: { _id: pid, status: "RESERVED", "cancelRequest.status": { $ne: "PENDING" } } },
+    },
+    {
+      $set: {
+        "participants.$.cancelRequest": { reason: input.reason, requestedAt: now, status: "PENDING", decidedAt: null },
+      },
+    },
+  );
+  if (res.modifiedCount !== 1) throw new AppError("INVALID_STATE", "이미 취소 신청을 했습니다. 아카데미의 확인을 기다려 주세요.");
+  return getLesson(ctx, lessonId);
+}
+
+/** 업체: 취소 신청 승인(예약 취소, 횟수 되돌림) 또는 거절(예약 유지). */
+export async function decideCancel(
+  ctx: AuthContext,
+  lessonId: Types.ObjectId,
+  pid: Types.ObjectId,
+  input: z.infer<typeof cancelDecisionSchema>,
+) {
+  if (ctx.role !== "ACADEMY") throw new AppError("FORBIDDEN");
+  const lesson = await Lesson.findOne({ _id: lessonId, academyId: ctx.academyId }).lean();
+  const p = lesson?.participants.find((x) => x._id.equals(pid));
+  if (!lesson || !p) throw new AppError("NOT_FOUND");
+  if (p.cancelRequest?.status !== "PENDING") throw new AppError("INVALID_STATE", "기다리는 취소 신청이 없습니다.");
+
+  if (input.decision === "REJECT" || p.status !== "RESERVED") {
+    // 이미 완료·노쇼·취소로 처리된 예약이면 신청은 거절로 닫는다.
+    await settlePendingRequest(lessonId, pid, input.decision === "APPROVE" && p.status === "CANCELED" ? "APPROVED" : "REJECTED");
+    return getLesson(ctx, lessonId);
+  }
+  return updateParticipant(ctx, lessonId, pid, { status: "CANCELED" });
+}
+
+/** 업체: 기다리는 취소 신청 목록 (레슨 시각 순). 이미 처리된 예약의 신청은 뺀다. */
+export async function listCancelRequests(ctx: AuthContext) {
+  const lessons = (await Lesson.find({
+    academyId: ctx.academyId,
+    status: "ACTIVE",
+    participants: { $elemMatch: { status: "RESERVED", "cancelRequest.status": "PENDING" } },
+  })
+    .sort({ startAt: 1 })
+    .populate("coachId", "name")
+    .lean()) as unknown as LeanLesson[];
+  const decorated = await decorate(lessons);
+  return decorated.flatMap((l) =>
+    l.participants
+      .filter((p) => p.status === "RESERVED" && p.cancelRequest?.status === "PENDING")
+      .map((p) => ({
+        lessonId: l._id,
+        participantId: p._id,
+        startAt: l.startAt,
+        endAt: l.endAt,
+        coachName: l.coach.name,
+        memberId: p.memberId,
+        memberName: p.memberName,
+        productName: p.productName,
+        productType: p.productType,
+        reason: p.cancelRequest!.reason,
+        requestedAt: p.cancelRequest!.requestedAt,
+      })),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -544,6 +642,9 @@ async function decorate(lessons: LeanLesson[]) {
         productType: mp?.type ?? null,
         status: p.status,
         pausedOnDate: mp ? isPausedOn(mp, date) : false,
+        cancelRequest: p.cancelRequest
+          ? { reason: p.cancelRequest.reason, requestedAt: p.cancelRequest.requestedAt, status: p.cancelRequest.status, decidedAt: p.cancelRequest.decidedAt }
+          : null,
       };
     });
     return {

@@ -7,7 +7,7 @@ import { AppError } from "@/lib/errors";
 import { CourtSlot, Lesson, Member, MemberProduct } from "@/lib/models";
 import { createProduct } from "@/lib/services/catalog";
 import { adjust, changeStatus, enroll } from "@/lib/services/enrollments";
-import { createLesson, listLessons, updateLesson, updateParticipant } from "@/lib/services/lessons";
+import { createLesson, listLessons, requestCancel, updateLesson, updateParticipant } from "@/lib/services/lessons";
 import { availableCount } from "@/lib/services/memberProducts";
 import { createMember, deleteMember, getMemberDetail, savePhoto } from "@/lib/services/members";
 import { couponFor, id, newAcademy, NOW, seed, setupTestDb } from "./helpers";
@@ -362,12 +362,14 @@ describe("회원 계정 권한 (§3)", () => {
     return { ...ctx, role: "MEMBER", memberId: new (await import("mongoose")).Types.ObjectId(memberId) };
   }
 
-  it("본인 쿠폰형으로 본인 예약만 만들고 취소할 수 있다", async () => {
+  it("본인 쿠폰형으로 본인 예약만 만들고, 취소는 신청만 할 수 있다", async () => {
     const { ctx, coachId, memberId } = await setup();
     const me = await memberCtx(ctx, memberId);
     const l = await book(me, coachId, [memberId], "2027-01-10", "10:00");
     await expectCode(updateParticipant(me, l._id, l.participants[0]._id, { status: "COMPLETED" }), "FORBIDDEN");
-    await updateParticipant(me, l._id, l.participants[0]._id, { status: "CANCELED" });
+    // 회원은 바로 취소하지 못하고 사유를 적어 신청한다 (업체가 승인해야 취소된다)
+    await expectCode(updateParticipant(me, l._id, l.participants[0]._id, { status: "CANCELED" }), "FORBIDDEN");
+    await requestCancel(me, l._id, l.participants[0]._id, { reason: "개인 사정" }, NOW);
 
     const other = await createMember(ctx, { name: "남", phone: "", isMinor: false, skillLevel: "", goal: "", memo: "" });
     await couponFor(ctx, other._id, 3);

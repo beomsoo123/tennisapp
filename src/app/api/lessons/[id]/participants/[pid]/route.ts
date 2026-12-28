@@ -4,7 +4,7 @@ import { participantUpdateSchema, updateParticipant } from "@/lib/services/lesso
 
 type Ctx = { params: Promise<{ id: string; pid: string }> };
 
-/** 완료·노쇼·취소. 회원은 본인 예약 취소만 할 수 있다. */
+/** 업체: 완료·노쇼·취소. 회원은 취소 신청(cancel-request)을 쓴다. */
 export const PATCH = handler<Ctx>(async (req, { params }) => {
   const ctx = await authenticate(req);
   const { id, pid } = await params;

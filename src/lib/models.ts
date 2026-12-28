@@ -215,6 +215,21 @@ const countAdjustmentSchema = new Schema(
 
 // lessons (+ participants)
 export const PARTICIPANT_STATUSES = ["RESERVED", "COMPLETED", "NO_SHOW", "CANCELED"] as const;
+export const CANCEL_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+
+/**
+ * 회원의 예약 취소 신청. 회원은 바로 취소하지 못하고 사유를 적어 신청하며, 업체가 승인하면 그때 취소된다.
+ * 승인·거절 뒤에도 기록으로 남긴다. 거절된 뒤에는 다시 신청할 수 있다.
+ */
+const cancelRequestSchema = new Schema(
+  {
+    reason: { type: String, required: true },
+    requestedAt: { type: Date, required: true },
+    status: { type: String, enum: CANCEL_REQUEST_STATUSES, default: "PENDING" },
+    decidedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
 
 const participantSchema = new Schema(
   {
@@ -223,6 +238,7 @@ const participantSchema = new Schema(
     status: { type: String, enum: PARTICIPANT_STATUSES, default: "RESERVED" },
     statusChangedAt: { type: Date, default: () => new Date() },
     createdAt: { type: Date, default: () => new Date() },
+    cancelRequest: { type: cancelRequestSchema, default: null },
   },
   { _id: true },
 );
@@ -243,6 +259,7 @@ const lessonSchema = new Schema(
 lessonSchema.index({ academyId: 1, startAt: 1 });
 lessonSchema.index({ "participants.memberProductId": 1, "participants.status": 1 });
 lessonSchema.index({ "participants.memberId": 1, startAt: -1 });
+lessonSchema.index({ academyId: 1, "participants.cancelRequest.status": 1 });
 
 // calendar_events: 종일 일정 (휴무일, 대회 등). 날짜는 KST "YYYY-MM-DD", endDate는 마지막 날을 포함한다.
 const calendarEventSchema = new Schema(
