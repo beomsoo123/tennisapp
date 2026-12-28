@@ -3,7 +3,7 @@ import { useToast } from "@/components/toast";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Card, Empty, EmptyState, ErrorState, ErrorText, Field, Input, Modal, SegmentedControl, Select, Skeleton, SkeletonScreen, Stepper, Tabs, Textarea } from "@/components/ui";
+import { Badge, Button, Card, Empty, EmptyState, ErrorState, ErrorText, Field, Input, Modal, SegmentedControl, Select, Skeleton, SkeletonScreen, Stepper, Tabs, Textarea, WeekdayPicker, weekdaysLabel } from "@/components/ui";
 import {
   api, errorMessage, kstDate, kstTime, PARTICIPANT_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL, todayKst, won, WEEKDAYS,
 } from "@/lib/client";
@@ -21,7 +21,7 @@ interface Detail {
   lessons: { _id: string; startAt: string; coachName: string; status: string; lessonStatus: string; groupSize: number; memberProductId: string }[];
   adjustments: { _id: string; delta: number; reason: string; createdAt: string; memberProductId: string }[];
 }
-interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; status: string; periodDays: number | null; validDays: number | null }
+interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; status: string; periodDays: number | null; validDays: number | null; weekdays?: number[] }
 type Action = { kind: "enroll" } | { kind: "pause" | "transfer" | "refund" | "adjust"; ticket: Ticket };
 
 export default function MemberDetailPage() {
@@ -265,13 +265,6 @@ function ActionModal({ action, memberId, onClose, onDone }: {
   });
   /** 정기형 요일별 시각. 주 1회면 하나, 주 2회면 두 개를 고른다. */
   const [slots, setSlots] = useState<Record<number, string>>({ 2: "19:00" });
-  const toggleDay = (w: number) =>
-    setSlots((cur) => {
-      const next = { ...cur };
-      if (w in next) delete next[w];
-      else next[w] = Object.values(cur)[0] ?? "19:00";
-      return next;
-    });
   const pickedDays = Object.keys(slots).map(Number).sort((a, b) => a - b);
   const [products, setProducts] = useState<Product[]>([]);
   const [coaches, setCoaches] = useState<{ _id: string; name: string; status: string }[]>([]);
@@ -289,6 +282,8 @@ function ActionModal({ action, memberId, onClose, onDone }: {
   }, [action.kind, memberId]);
 
   const product = products.find((p) => p._id === f.productId);
+  /** 상품에 정해진 수업 요일 (비어 있으면 자유롭게 고른다) */
+  const fixedDays = product?.type === "FIXED_SCHEDULE" ? product.weekdays ?? [] : [];
   const title = { enroll: "수강권 결제 등록", pause: "휴회 등록", transfer: "양도", refund: "환불 기록", adjust: "수동 차감·복구" }[action.kind];
 
   async function submit(e: React.FormEvent) {
@@ -342,6 +337,11 @@ function ActionModal({ action, memberId, onClose, onDone }: {
               <Select required value={f.productId ?? ""} onChange={(e) => {
                 const p = products.find((x) => x._id === e.target.value);
                 setF({ ...f, productId: e.target.value, pricePaid: p ? String(p.price) : "" });
+                // 요일이 정해진 정기형 상품이면 그 요일로 맞춘다 (시각은 지금 고른 것을 이어 쓴다).
+                if (p?.type === "FIXED_SCHEDULE" && p.weekdays?.length) {
+                  const t = Object.values(slots)[0] ?? "19:00";
+                  setSlots(Object.fromEntries(p.weekdays.map((w) => [w, slots[w] ?? t])));
+                }
               }}>
                 <option value="">선택하세요</option>
                 {products.map((p) => <option key={p._id} value={p._id}>[{PRODUCT_TYPE_LABEL[p.type]}] {p.name} · {p.totalCount}회{p.lessonMinutes ? ` · ${p.lessonMinutes}분` : ""} · {won(p.price)}</option>)}
@@ -366,15 +366,13 @@ function ActionModal({ action, memberId, onClose, onDone }: {
                   {pickedDays.length > 1 && ` (주 ${pickedDays.length}회)`}
                 </p>
                 <div>
-                  <p className="mb-2 text-sm font-medium text-zinc-700">요일 <span className="font-normal text-zinc-500">· 주 2회면 두 요일을 고르세요</span></p>
-                  <div className="flex gap-2">
-                    {WEEKDAYS.map((w, i) => (
-                      <button key={w} type="button" aria-pressed={i in slots} onClick={() => toggleDay(i)}
-                        className={`h-10 flex-1 rounded-xl border text-sm ${i in slots ? "border-emerald-600 bg-emerald-600 font-semibold text-white" : "border-zinc-200 bg-white text-zinc-700"}`}>
-                        {w}
-                      </button>
-                    ))}
-                  </div>
+                  <p className="mb-2 text-sm font-medium text-zinc-700">
+                    요일 <span className="font-normal text-zinc-500">
+                      {fixedDays.length ? `· 이 상품은 매주 ${weekdaysLabel(fixedDays)} 수업입니다` : "· 주 2회면 두 요일을 고르세요"}
+                    </span>
+                  </p>
+                  <WeekdayPicker label="요일" value={pickedDays} locked={fixedDays.length > 0}
+                    onChange={(next) => setSlots(Object.fromEntries(next.map((w) => [w, slots[w] ?? Object.values(slots)[0] ?? "19:00"])))} />
                 </div>
                 {pickedDays.map((w) => (
                   <Field key={w} label={`${WEEKDAYS[w]}요일 시각`}>

@@ -123,6 +123,8 @@ const productSchema = new Schema(
     price: { type: Number, required: true, min: 0 },
     periodDays: { type: Number, default: null },
     validDays: { type: Number, default: null },
+    /** 정기형만: 수업 요일(0=일 ~ 6=토). 비어 있으면 결제할 때 요일을 자유롭게 고른다. 있으면 그 요일로만 등록된다. */
+    weekdays: { type: [Number], default: [] },
     status: { type: String, enum: ["ACTIVE", "INACTIVE"], default: "ACTIVE" },
   },
   ts,

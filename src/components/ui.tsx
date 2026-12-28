@@ -477,3 +477,35 @@ export function RangeSlider({
   );
 }
 
+
+const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
+
+/**
+ * 요일 고르기: 월~일 7개 버튼을 눌러 켜고 끈다 (0=일 ~ 6=토, 화면에는 월요일부터).
+ * locked면 바꿀 수 없고 고른 요일만 보여 준다 (상품에 요일이 정해진 정기형 결제 등록).
+ */
+export function WeekdayPicker({ value, onChange, label, locked = false }: {
+  value: number[]; onChange?: (next: number[]) => void; label: string; locked?: boolean;
+}) {
+  const toggle = (w: number) =>
+    onChange?.(value.includes(w) ? value.filter((x) => x !== w) : [...value, w].sort((a, b) => a - b));
+  return (
+    <div role="group" aria-label={label} className="flex gap-2">
+      {[1, 2, 3, 4, 5, 6, 0].map((w) => {
+        const on = value.includes(w);
+        return (
+          <button key={w} type="button" aria-pressed={on} disabled={locked} onClick={() => toggle(w)}
+            className={cx("h-12 min-w-0 flex-1 rounded-xl border text-[15px] transition active:scale-95 disabled:active:scale-100",
+              on ? "border-emerald-600 bg-emerald-600 font-semibold text-white" : "border-zinc-200 bg-white text-zinc-700",
+              locked && !on && "opacity-40")}>
+            {WEEKDAY_NAMES[w]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "화·목"처럼 요일 이름을 이어 붙인다 (월요일부터) */
+export const weekdaysLabel = (days: number[]) =>
+  [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((w) => WEEKDAY_NAMES[w]).join("·");

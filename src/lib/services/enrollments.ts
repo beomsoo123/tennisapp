@@ -106,6 +106,15 @@ export async function enroll(
   if (isFixed && !input.schedule) {
     throw new AppError("VALIDATION_ERROR", "정기형은 요일, 시간, 시작일, 선생님이 필요합니다.");
   }
+  if (isFixed && product.weekdays?.length) {
+    // 상품에 수업 요일이 정해져 있으면 정확히 그 요일들로만 등록한다 (예: 화·목 고정반).
+    const want = [...product.weekdays].sort((a, b) => a - b).join(",");
+    const got = input.schedule!.slots.map((s) => s.weekday).sort((a, b) => a - b).join(",");
+    if (want !== got) {
+      const names = product.weekdays.map((w) => "일월화수목금토"[w]).join("·");
+      throw new AppError("VALIDATION_ERROR", `이 상품은 ${names} 수업입니다. ${names}요일 시각을 정해 주세요.`);
+    }
+  }
   if (isFixed) await requireActiveCoach(ctx.academyId, new Types.ObjectId(input.schedule!.coachId));
 
   const startsOn = isFixed ? input.schedule!.startsOn : input.paidAt;

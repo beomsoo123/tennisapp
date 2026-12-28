@@ -50,7 +50,11 @@ const productBase = z.object({
   price: z.number().int().min(0),
   periodDays: z.number().int().min(1).nullable().optional(),
   validDays: z.number().int().min(1).nullable().optional(),
+  /** 정기형 수업 요일(0=일). 저장할 때 겹친 것을 빼고 정렬한다 (normalizeWeekdays). */
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
 });
+
+const normalizeWeekdays = (w: number[] | undefined) => (w ? [...new Set(w)].sort((a, b) => a - b) : w);
 
 export const productCreateSchema = productBase.superRefine((p, ctx) => {
   if (p.type === "FIXED_SCHEDULE" && !p.periodDays) {
@@ -73,6 +77,7 @@ export async function createProduct(ctx: AuthContext, input: z.infer<typeof prod
     ...input,
     periodDays: input.type === "FIXED_SCHEDULE" ? input.periodDays : null,
     validDays: input.type === "COUPON" ? (input.validDays ?? null) : null,
+    weekdays: input.type === "FIXED_SCHEDULE" ? (normalizeWeekdays(input.weekdays) ?? []) : [],
   });
   return doc.toObject();
 }
@@ -90,7 +95,8 @@ export async function updateProduct(
   }
   const patch = { ...input };
   if (current.type === "FIXED_SCHEDULE") delete patch.validDays;
-  else delete patch.periodDays;
+  else { delete patch.periodDays; delete patch.weekdays; }
+  if (patch.weekdays) patch.weekdays = normalizeWeekdays(patch.weekdays);
   current.set(patch);
   await current.save();
   return current.toObject();

@@ -3,10 +3,10 @@ import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { useState } from "react";
 import { useLoad } from "@/components/useLoad";
-import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Field, Input, Modal, PageHeader, RangeSlider, SegmentedControl, Skeleton, Stepper } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, ErrorText, Field, Input, Modal, PageHeader, RangeSlider, SegmentedControl, Skeleton, Stepper, WeekdayPicker, weekdaysLabel } from "@/components/ui";
 import { api, errorMessage, PRODUCT_TYPE_LABEL, won } from "@/lib/client";
 
-interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; periodDays: number | null; validDays: number | null; status: string }
+interface Product { _id: string; name: string; type: string; totalCount: number; lessonMinutes: number | null; price: number; periodDays: number | null; validDays: number | null; weekdays?: number[]; status: string }
 
 export default function ProductsPage() {
   const toast = useToast();
@@ -44,6 +44,7 @@ export default function ProductsPage() {
                   <p className="text-sm text-zinc-500">
                     {p.totalCount}회 · {p.lessonMinutes ?? me.rules.lessonMinutes}분 레슨 · {won(p.price)} ·{" "}
                     {p.type === "FIXED_SCHEDULE" ? `기간 ${p.periodDays}일` : p.validDays ? `유효 ${p.validDays}일` : "기간 없음"}
+                    {p.type === "FIXED_SCHEDULE" && p.weekdays?.length ? ` · 매주 ${weekdaysLabel(p.weekdays)}` : ""}
                   </p>
                 </div>
                 <Badge tone="sky">{PRODUCT_TYPE_LABEL[p.type]}</Badge>
@@ -84,6 +85,8 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
     name: product?.name ?? "", type: product?.type ?? "COUPON", totalCount: String(product?.totalCount ?? 10),
     price: String(product?.price ?? 0), periodDays: String(product?.periodDays ?? 90), validDays: product?.validDays ? String(product.validDays) : "",
   });
+  /** 정기형 수업 요일. 비워 두면 결제 등록할 때 요일을 고른다. */
+  const [weekdays, setWeekdays] = useState<number[]>(product?.weekdays ?? []);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -92,7 +95,7 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
     setError(null);
     const body: Record<string, unknown> = {
       name: f.name, totalCount: Number(f.totalCount), lessonMinutes: minutes, price: Number(f.price),
-      ...(f.type === "FIXED_SCHEDULE" ? { periodDays: Number(f.periodDays) } : { validDays: f.validDays ? Number(f.validDays) : null }),
+      ...(f.type === "FIXED_SCHEDULE" ? { periodDays: Number(f.periodDays), weekdays } : { validDays: f.validDays ? Number(f.validDays) : null }),
     };
     try {
       if (product) await api(`/api/products/${product._id}`, { method: "PATCH", json: body });
@@ -126,6 +129,17 @@ function ProductModal({ product, onClose, onSaved }: { product: Product | null; 
             <Input type="number" inputMode="numeric" min={0} step={1000} required value={f.price} onChange={set("price")} className="h-[58px]" />
           </Field>
         </div>
+        {f.type === "FIXED_SCHEDULE" && (
+          <div>
+            <p className="mb-2 text-[13px] font-medium text-zinc-600">수업 요일</p>
+            <WeekdayPicker label="수업 요일" value={weekdays} onChange={setWeekdays} />
+            <p className="mt-2 text-xs text-zinc-500">
+              {weekdays.length
+                ? `매주 ${weekdaysLabel(weekdays)} 수업입니다. 결제 등록할 때 이 요일로만 들어갑니다.${product ? " 바꿔도 이미 결제된 수강권은 그대로입니다." : ""}`
+                : "비워 두면 결제 등록할 때 요일을 고릅니다. 화·목 고정반이면 화·목을 눌러 두세요."}
+            </p>
+          </div>
+        )}
         {f.type === "FIXED_SCHEDULE" ? (
           <Field label="기간" hint="기간이 끝나면 남은 횟수는 소멸합니다.">
             <RangeSlider label="기간" min={7} max={365} value={Number(f.periodDays) || 90}

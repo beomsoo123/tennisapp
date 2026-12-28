@@ -200,3 +200,33 @@ describe("잔여 표시는 예약 중을 빼지 않는다", () => {
     expect(dash.lowRemaining).toHaveLength(0); // 잔여 3 → 2회 이하 아님
   });
 });
+
+describe("정기형 상품의 수업 요일", () => {
+  const enrollFixed = (ctx: AuthContext, memberId: Types.ObjectId, productId: string, coachId: string, weekdays: number[]) =>
+    enroll(ctx, memberId, {
+      productId, paidAt: "2027-01-02", paymentMethod: "", memo: "",
+      schedule: { slots: weekdays.map((weekday) => ({ weekday, startTime: "19:00" })), startsOn: "2027-01-04", coachId },
+    }, NOW);
+
+  it("요일이 정해진 상품은 그 요일로만 결제 등록된다", async () => {
+    const { ctx, coachId } = await setup();
+    const m = await createMember(ctx, { name: "화목", ...blank });
+    // 겹치거나 순서가 섞여 들어와도 정리해서 저장한다
+    const p = await createProduct(ctx, { name: "화목반", type: "FIXED_SCHEDULE", totalCount: 4, price: 0, periodDays: 30, weekdays: [4, 2, 4] });
+    expect(p.weekdays).toEqual([2, 4]);
+    expect(await codeOf(enrollFixed(ctx, m._id, id(p), coachId, [1, 3]))).toBe("VALIDATION_ERROR");
+    expect(await codeOf(enrollFixed(ctx, m._id, id(p), coachId, [2]))).toBe("VALIDATION_ERROR");
+    const res = await enrollFixed(ctx, m._id, id(p), coachId, [4, 2]);
+    const days = (await Lesson.find({ _id: { $in: res.lessons } }).lean()).map((l) => new Date(l.startAt.getTime() + 9 * 3600_000).getUTCDay());
+    expect(new Set(days)).toEqual(new Set([2, 4]));
+  });
+
+  it("요일이 비어 있으면 아무 요일이나 고를 수 있고, 쿠폰형에는 요일을 저장하지 않는다", async () => {
+    const { ctx, coachId } = await setup();
+    const m = await createMember(ctx, { name: "자유", ...blank });
+    const free = await createProduct(ctx, { name: "자유반", type: "FIXED_SCHEDULE", totalCount: 2, price: 0, periodDays: 30 });
+    await enrollFixed(ctx, m._id, id(free), coachId, [6]);
+    const coupon = await createProduct(ctx, { name: "쿠폰", type: "COUPON", totalCount: 5, price: 0, weekdays: [1] });
+    expect(coupon.weekdays).toEqual([]);
+  });
+});
