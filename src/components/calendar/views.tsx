@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/ui";
 import {
-  addDays, type CalEvent, type CalLesson, EVENT_CLASS, kstDate, kstTime, lessonTitle, todayKst, TONE_CLASS, toneOf,
+  addDays, type CalEvent, type CalLesson, EVENT_CLASS, kstDate, kstTime, lessonTitle, todayKst, TONE_CLASS, TONE_LABEL, toneOf,
   weekday, WEEKDAYS,
 } from "@/lib/client";
 import { layoutBands, layoutColumns, ordered, type Segment, snapMinutes } from "./layout";
@@ -185,7 +185,7 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
                       {Number(d.slice(5, 7))}월
                     </span>
                   )}
-                  <div className={cx("flex h-6 w-6 items-center justify-center rounded-full text-xs",
+                  <div className={cx("flex h-7 w-7 items-center justify-center rounded-full text-sm sm:h-6 sm:w-6 sm:text-xs",
                     d.slice(0, 7) !== month && "text-zinc-400", d === today && "bg-emerald-600 font-bold text-white")}>
                     {Number(d.slice(8))}
                   </div>
@@ -201,17 +201,26 @@ export function MonthView({ anchor, lessons, events, onPickDay, onOpen, onOpenEv
                   <div key={`l-${d}`} style={{ gridColumn: i + 1, gridRow: shown + 2 }}
                     className={cx("pointer-events-none space-y-2 pb-2 sm:px-2", d.slice(0, 7) !== month && "text-zinc-400")}>
                     {hidden[i] > 0 && <p className="text-[10px] text-violet-700">종일 +{hidden[i]}</p>}
+                    {/* 휴대폰: 칸이 좁아 글자 대신 상태 색 점과 개수만 보여 준다. 누르면 그날 일 보기로 간다. */}
+                    {items.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-center gap-1 px-1 sm:hidden">
+                        {items.slice(0, 3).map((l) => (
+                          <span key={l._id} className={cx("h-2 w-2 rounded-full border-2", TONE_CLASS[toneOf(l)])} />
+                        ))}
+                        {items.length > 3 && <span className="text-[11px] font-semibold text-zinc-600">+{items.length - 3}</span>}
+                      </div>
+                    )}
                     {items.slice(0, 3).map((l) => (
                       <button key={l._id} type="button"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => { e.stopPropagation(); if (!l.busy) onOpen(l); }}
-                        className={cx("pointer-events-auto block w-full truncate rounded border-l-2 pl-2 text-left text-[10px] sm:text-xs", TONE_CLASS[toneOf(l)],
+                        className={cx("pointer-events-auto hidden w-full truncate rounded border-l-2 pl-2 text-left text-xs sm:block", TONE_CLASS[toneOf(l)],
                           now !== null && new Date(l.endAt).getTime() <= now && "opacity-50")}>
                         <span className="tabular-nums">{kstTime(l.startAt)}</span>{" "}
                         <span className="hidden sm:inline">{lessonTitle(l)}</span>
                       </button>
                     ))}
-                    {items.length > 3 && <p className="text-[10px] text-zinc-500">+{items.length - 3}</p>}
+                    {items.length > 3 && <p className="hidden text-[10px] text-zinc-500 sm:block">+{items.length - 3}</p>}
                   </div>
                 );
               })}
@@ -277,6 +286,25 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
   /** 끌기를 마친 직후 따라오는 click을 무시하기 위한 표시 */
   const justDragged = useRef(false);
   const [preview, setPreview] = useState<{ lesson: CalLesson; date: string; minutes: number } | null>(null);
+  /** 하루만 보이면(일 보기) 칸이 넓으니 글자를 키운다 */
+  const wide = days.length === 1;
+
+  /**
+   * 처음 보여 줄 때 06:00부터가 아니라 그 기간 첫 레슨(없으면 지금 시각, 그것도 아니면 09:00) 근처로 내려 둔다.
+   * 레슨을 찾아 내려 준 뒤에는 같은 기간에서 다시 불러와도(저장·옮기기) 사용자가 둔 위치를 건드리지 않는다.
+   */
+  const daysKey = days.join(",");
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || scrolledFor.current === daysKey) return;
+    const inRange = lessons.filter((l) => days.includes(kstDate(l.startAt)) && !l.busy);
+    const firstMin = inRange.length ? Math.min(...inRange.map((l) => kstMinutes(new Date(l.startAt).getTime()))) : null;
+    const nowM = days.includes(todayKst()) ? kstMinutes(Date.now()) : null;
+    const target = firstMin ?? nowM ?? 9 * 60;
+    el.scrollTop = Math.max(0, ((target - START_HOUR * 60) / 60) * HOUR_PX - 24);
+    if (firstMin !== null) scrolledFor.current = daysKey;
+  }, [daysKey, days, lessons]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -365,7 +393,7 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
 
   return (
     <div className="overflow-hidden rounded-3xl bg-white">
-      <div className="grid border-b border-zinc-100 text-center text-xs font-medium text-zinc-500" style={{ gridTemplateColumns: columns }}>
+      <div className={cx("grid border-b border-zinc-100 text-center font-medium text-zinc-500", wide ? "text-sm" : "text-xs")} style={{ gridTemplateColumns: columns }}>
         {/* 왼쪽 빈칸에 이 주(또는 날)의 달을 쓴다. */}
         <div className="flex items-center justify-center text-sm font-bold text-zinc-900">{Number(days[0].slice(5, 7))}월</div>
         {days.map((d, i) => (
@@ -389,7 +417,7 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
         <div className="relative grid" style={{ gridTemplateColumns: columns }}>
           <div>
             {hours.map((h) => (
-              <div key={h} style={{ height: HOUR_PX }} className="border-b border-zinc-100 pr-2 text-right text-[10px] text-zinc-400">
+              <div key={h} style={{ height: HOUR_PX }} className="border-b border-zinc-100 pr-2 text-right text-[11px] text-zinc-400">
                 {String(h).padStart(2, "0")}:00
               </div>
             ))}
@@ -419,14 +447,26 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
                       onPointerCancel={endDrag} onContextMenu={(e) => movable && e.preventDefault()}
                       onClick={(e) => { e.stopPropagation(); if (!justDragged.current && !l.busy) onOpen(l); }}
                       style={{ top, height: height - 2, left: `calc(${(col / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
-                      className={cx("absolute flex flex-col justify-center overflow-hidden rounded-lg border-l-4 px-2 text-left text-[10px] leading-tight sm:text-xs",
+                      className={cx("absolute flex flex-col justify-center overflow-hidden rounded-lg border-l-4 px-2 text-left leading-tight",
+                        wide ? "text-[13px] sm:text-sm" : "text-[10px] sm:text-xs",
                         movable && "cursor-grab touch-manipulation [-webkit-touch-callout:none]",
                         l.busy && "cursor-default",
                         isDragged
                           ? "border-2 border-dashed border-zinc-400 bg-transparent text-zinc-400"
                           : cx(TONE_CLASS[toneOf(l)], past && "opacity-50"))}>
-                      <p className="font-semibold tabular-nums">{kstTime(l.startAt)}</p>
-                      <p className="truncate">{lessonTitle(l)}</p>
+                      {wide ? (
+                        // 넓은 칸: 한 줄에 시각 · 이름 · 상태를 다 쓴다
+                        <p className="truncate">
+                          <span className="font-semibold tabular-nums">{kstTime(l.startAt)}–{kstTime(l.endAt)}</span>
+                          <span className="ml-2 font-medium">{lessonTitle(l)}</span>
+                          <span className="ml-2 opacity-70">{TONE_LABEL[toneOf(l)]}</span>
+                        </p>
+                      ) : (
+                        <>
+                          <p className="font-semibold tabular-nums">{kstTime(l.startAt)}</p>
+                          <p className="truncate">{lessonTitle(l)}</p>
+                        </>
+                      )}
                       {/* 짧은 레슨 칸에는 두 줄만 들어가므로 선생님 이름은 칸이 넉넉할 때만 보인다. */}
                       {l.coach?.name && height >= 56 && <p className="truncate opacity-80">{l.coach.name}</p>}
                     </button>
@@ -454,6 +494,104 @@ export function TimeGrid({ days, lessons, events, onPickSlot, onOpen, onOpenEven
             );
           })}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 휴대폰 주 보기: 7칸 시간표는 칸이 너무 좁아 읽기 어려우므로, 위에 날짜 줄(레슨 수 점)을 두고
+ * 아래에 그 주의 레슨을 날짜별 목록(큰 카드)으로 보여 준다. 날짜를 누르면 그날 일 보기로 간다.
+ */
+export function WeekAgenda({ days, lessons, events, onOpen, onOpenEvent, onPickDay, onCreate }: {
+  days: string[]; lessons: CalLesson[]; events: CalEvent[];
+  onOpen: (l: CalLesson) => void; onOpenEvent: (e: CalEvent) => void; onPickDay: (d: string) => void;
+  /** 그날 레슨 잡기 (없으면 버튼을 숨긴다) */
+  onCreate?: (date: string) => void;
+}) {
+  const today = todayKst();
+  const now = useNow();
+  // 회원 계정의 "다른 회원 예약"은 목록에서는 뺀다 (빈 시간은 [가능 시간]에서 찾는다).
+  const map = byDate(lessons.filter((l) => !l.busy));
+  const eventsOn = (d: string) => events.filter((e) => e.startDate <= d && e.endDate >= d);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-7 gap-1 rounded-3xl bg-white p-2">
+        {days.map((d) => {
+          const n = map.get(d)?.length ?? 0;
+          const w = weekday(d);
+          return (
+            <button key={d} type="button" onClick={() => onPickDay(d)} aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 일 보기`}
+              className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl active:bg-zinc-100">
+              <span className={cx("text-xs font-medium", w === 0 ? "text-rose-500" : w === 6 ? "text-sky-600" : "text-zinc-500")}>{WEEKDAYS[w]}</span>
+              <span className={cx("flex h-8 w-8 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums",
+                d === today ? "bg-emerald-600 text-white" : "text-zinc-900")}>{Number(d.slice(8))}</span>
+              <span className={cx("h-1.5 w-1.5 rounded-full", n > 0 ? "bg-emerald-600" : "bg-transparent")} />
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-col gap-6">
+        {days.map((d) => {
+          const items = map.get(d) ?? [];
+          const evs = eventsOn(d);
+          const w = weekday(d);
+          return (
+            <section key={d} className="flex flex-col gap-2">
+              <button type="button" onClick={() => onPickDay(d)} className="flex min-h-12 items-baseline gap-2 px-4 text-left">
+                <span className={cx("text-[17px] font-bold tracking-tight", d === today ? "text-emerald-700" : "text-zinc-900")}>
+                  {Number(d.slice(5, 7))}월 {Number(d.slice(8))}일
+                </span>
+                <span className={cx("text-sm font-medium", w === 0 ? "text-rose-500" : w === 6 ? "text-sky-600" : "text-zinc-500")}>
+                  {WEEKDAYS[w]}요일{d === today && " · 오늘"}
+                </span>
+                {items.length > 0 && <span className="ml-auto text-sm text-zinc-500">{items.length}건</span>}
+              </button>
+              {evs.map((e) => (
+                <button key={e._id} type="button" onClick={() => onOpenEvent(e)}
+                  className={cx("flex min-h-12 items-center rounded-2xl px-4 text-left text-[15px] font-medium", EVENT_CLASS)}>
+                  {e.title}
+                </button>
+              ))}
+              {items.length === 0 ? (
+                <div className="flex min-h-12 items-center justify-between gap-2 rounded-2xl bg-white px-4 text-sm text-zinc-400">
+                  레슨 없음
+                  {onCreate && (
+                    <button type="button" onClick={() => onCreate(d)} className="flex min-h-12 items-center font-medium text-emerald-700">
+                      + 잡기
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {items.map((l) => {
+                    const tone = toneOf(l);
+                    const past = now !== null && new Date(l.endAt).getTime() <= now;
+                    return (
+                      <li key={l._id}>
+                        <button type="button" onClick={() => onOpen(l)}
+                          className={cx("flex min-h-16 w-full items-center gap-4 rounded-2xl border-l-4 px-4 py-2 text-left active:scale-[0.99]",
+                            TONE_CLASS[tone], past && "opacity-60")}>
+                          <span className="flex flex-col tabular-nums">
+                            <span className="text-[16px] font-bold">{kstTime(l.startAt)}</span>
+                            <span className="text-xs opacity-70">~{kstTime(l.endAt)}</span>
+                          </span>
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-[16px] font-semibold">{lessonTitle(l)}</span>
+                            {l.coach?.name && <span className="truncate text-sm opacity-80">{l.coach.name} 선생님</span>}
+                          </span>
+                          <span className="shrink-0 rounded-full bg-white/70 px-2 py-1 text-xs font-semibold">{TONE_LABEL[tone]}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          );
+        })}
       </div>
     </div>
   );

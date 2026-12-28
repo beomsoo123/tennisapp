@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { CreateLessonModal, EventModal, LessonDetailModal } from "@/components/calendar/modals";
 import { AvailabilityModal } from "@/components/calendar/availability";
 import { MiniCalendar } from "@/components/calendar/mini";
-import { MonthView, rangeOf, TimeGrid, type View, weekStart } from "@/components/calendar/views";
+import { MonthView, rangeOf, TimeGrid, type View, WeekAgenda, weekStart } from "@/components/calendar/views";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
 import { Button, cx, EmptyState, ErrorState, ErrorText, SegmentedControl, Skeleton } from "@/components/ui";
@@ -30,6 +30,17 @@ function title(view: View, anchor: string) {
   return `${s.slice(5).replace("-", "/")} – ${e.slice(5).replace("-", "/")}`;
 }
 
+/** 휴대폰 맨 위 기간 글자: 짧고 한눈에 읽히게 */
+function mobileTitle(view: View, anchor: string) {
+  const [y, m, d] = anchor.split("-").map(Number);
+  if (view === "month") return `${y}년 ${m}월`;
+  if (view === "day") return `${m}월 ${d}일 (${"일월화수목금토"[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
+  const s = weekStart(anchor);
+  const e = addDays(s, 6);
+  const md = (x: string) => `${Number(x.slice(5, 7))}/${Number(x.slice(8))}`;
+  return `${md(s)} – ${md(e)}`;
+}
+
 function CalendarInner() {
   const { me } = useSession();
   const params = useSearchParams();
@@ -41,6 +52,8 @@ function CalendarInner() {
   const [creating, setCreating] = useState<{ date: string; time: string } | null>(null);
   const [opened, setOpened] = useState<CalLesson | null>(null);
   const [miniOpen, setMiniOpen] = useState(false);
+  /** 휴대폰 "⋯" 메뉴 (색 안내, 종일 일정, 취소된 레슨 보기) */
+  const [moreOpen, setMoreOpen] = useState(false);
   /** 레슨 가능 시간 찾기 창 */
   const [finding, setFinding] = useState(false);
   const [events, setEvents] = useState<CalEvent[]>([]);
@@ -110,8 +123,51 @@ function CalendarInner() {
         <MiniCalendar selected={anchor} onPick={setAnchor} />
       </aside>
       <div className="min-w-0">
+      {/*
+        휴대폰 조작 줄: 두 줄로 줄인다.
+        1줄 기간(누르면 미니 달력) · ‹ › · ⋯ / 2줄 월·주·일 · 오늘 · 가능 시간 · +
+      */}
+      <div className="mb-6 flex flex-col gap-2 sm:hidden">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setMiniOpen(!miniOpen)} aria-expanded={miniOpen} aria-label="미니 달력 열기"
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-1 pl-4 text-left text-[18px] font-bold tracking-tight">
+            <span className="truncate">{mobileTitle(view, anchor)}</span>
+            <span aria-hidden className={cx("text-sm text-zinc-400 transition", miniOpen && "rotate-180")}>▾</span>
+          </button>
+          <Button variant="secondary" size="icon" className="px-0" onClick={() => setAnchor(shift(view, anchor, -1))} aria-label="이전">‹</Button>
+          <Button variant="secondary" size="icon" className="px-0" onClick={() => setAnchor(shift(view, anchor, 1))} aria-label="다음">›</Button>
+          <Button variant="ghost" size="icon" className="px-0" aria-label="더보기" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>⋯</Button>
+        </div>
+        <div className="flex items-center gap-2">
+          <SegmentedControl label="보기" size="sm" className="min-w-0 flex-1" value={view} onChange={setView}
+            options={(["month", "week", "day"] as View[]).map((v) => ({ value: v, label: VIEW_LABEL[v] }))} />
+          <Button variant="secondary" size="sm" className="px-2" onClick={() => setAnchor(todayKst())}>오늘</Button>
+          <Button variant="secondary" size="sm" className="px-2" onClick={() => setFinding(true)}>가능 시간</Button>
+          <Button size="icon" className="px-0 text-xl" aria-label={isAcademy ? "레슨 등록" : "예약"}
+            onClick={() => setCreating({ date: view === "month" ? todayKst() : anchor, time: "10:00" })}>+</Button>
+        </div>
+        {moreOpen && (
+          <div className="flex flex-col gap-4 rounded-3xl bg-white p-4">
+            <div className="flex flex-wrap gap-2 text-xs">
+              {tones.map((t) => <span key={t} className={cx("flex h-6 items-center rounded border-l-4 px-2", TONE_CLASS[t])}>{TONE_LABEL[t]}</span>)}
+              <span className={cx("flex h-6 items-center rounded px-2", EVENT_CLASS)}>종일 일정</span>
+            </div>
+            {isAcademy && (
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex min-h-12 items-center gap-2 text-sm text-zinc-600">
+                  <input type="checkbox" checked={showCanceled} onChange={(e) => setShowCanceled(e.target.checked)} /> 취소된 레슨 보기
+                </label>
+                <Button variant="secondary" size="sm" onClick={() => { const d = view === "month" ? todayKst() : anchor; setEventOpen({ startDate: d, endDate: d }); setMoreOpen(false); }}>
+                  + 종일 일정
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* 조작 버튼 줄과 달력(색 안내 + 달력)은 다른 묶음이라 24를 띄운다. */}
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-6 hidden flex-wrap items-center gap-2 sm:flex">
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="icon" onClick={() => setAnchor(shift(view, anchor, -1))} aria-label="이전">‹</Button>
           <Button variant="secondary" onClick={() => setAnchor(todayKst())}>오늘</Button>
@@ -153,7 +209,7 @@ function CalendarInner() {
         </div>
       )}
 
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+      <div className="mb-2 hidden flex-wrap items-center gap-2 text-xs sm:flex">
         {/* 색 안내는 버튼이 아니라 이름표다. 높이는 패딩 대신 h-6으로 정한다. */}
         {tones.map((t) => <span key={t} className={cx("flex h-6 items-center rounded border-l-4 px-2", TONE_CLASS[t])}>{TONE_LABEL[t]}</span>)}
         <span className={cx("flex h-6 items-center rounded px-2", EVENT_CLASS)}>종일 일정</span>
@@ -171,16 +227,32 @@ function CalendarInner() {
         <MonthView anchor={anchor} lessons={lessons} events={events} onOpen={setOpened} onOpenEvent={openEvent}
           onPickDay={(d) => { setAnchor(d); setView("day"); }}
           onCreateRange={isAcademy ? (startDate, endDate) => setEventOpen({ startDate, endDate }) : undefined} />
+      ) : view === "week" ? (
+        <>
+          {/* 휴대폰은 날짜별 목록, 넓은 화면은 7칸 시간표 */}
+          <div className="sm:hidden">
+            <WeekAgenda days={Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i))}
+              lessons={lessons} events={events} onOpen={setOpened} onOpenEvent={openEvent}
+              onPickDay={(d) => { setAnchor(d); setView("day"); }}
+              onCreate={isAcademy ? (d) => setCreating({ date: d, time: "10:00" }) : undefined} />
+          </div>
+          <div className="hidden sm:block">
+            <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i))}
+              lessons={lessons} events={events} onOpen={setOpened} onOpenEvent={openEvent}
+              canDrag={canDrag} onMove={moveLesson} nowLine={false}
+              onPickSlot={(date, time) => setCreating({ date, time })} />
+          </div>
+        </>
       ) : (
         <TimeGrid
-          days={view === "day" ? [anchor] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i))}
+          days={[anchor]}
           lessons={lessons}
           events={events}
           onOpen={setOpened}
           onOpenEvent={openEvent}
           canDrag={canDrag}
           onMove={moveLesson}
-          nowLine={view === "day"}
+          nowLine
           onPickSlot={(date, time) => setCreating({ date, time })}
         />
       )}
@@ -190,7 +262,7 @@ function CalendarInner() {
           description={isAcademy ? "빈 시간을 누르거나 [가능 시간]에서 레슨을 잡으세요." : "[가능 시간]에서 비어 있는 시간을 찾아 예약하세요."}
           action={<Button variant="secondary" size="sm" onClick={() => setFinding(true)}>가능 시간 보기</Button>} />
       )}
-      <p className="mt-2 px-4 text-xs text-zinc-500">
+      <p className={cx("mt-2 px-4 text-xs text-zinc-500", view === "week" && "hidden sm:block")}>
         {view === "month"
           ? <>날짜를 누르면 그날 일정으로 이동합니다.{isAcademy && " 날짜를 누른 채 끝날까지 끌면 종일 일정이 만들어집니다 (휴대폰은 길게 누른 뒤 끌기)."}</>
           : <>빈 시간을 누르면 해당 시각으로 {isAcademy ? "레슨 등록" : "예약"} 화면이 열립니다.
