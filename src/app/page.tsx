@@ -22,12 +22,12 @@ export default function Splash() {
   }, [router]);
 
   return (
-    <main className="fixed inset-0 flex flex-col items-center justify-center gap-6 bg-[#059669] text-white">
+    <main className="fixed inset-0 flex flex-col items-center justify-center gap-6 bg-[#1E6B47] text-white">
       <div className="animate-splash-in flex flex-col items-center gap-4">
-        <Logo size={88} tone="light" />
+        <Logo size={120} tone="onBrand" />
         <div className="flex flex-col items-center gap-2 text-center">
           <h1 className="text-[32px] font-bold tracking-tight">{APP_NAME}</h1>
-          <p className="text-[15px] font-medium text-white/80">{APP_TAGLINE}</p>
+          <p className="text-[15px] font-medium text-[#ffffffcc]">{APP_TAGLINE}</p>
         </div>
       </div>
       <span className="sr-only" role="status">불러오는 중</span>

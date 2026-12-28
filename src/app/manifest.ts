@@ -13,6 +13,11 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: BRAND_COLOR,
     theme_color: BRAND_COLOR,
     lang: "ko",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: [
+      { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
+      // SVG 아이콘을 못 쓰는 기기(안드로이드 일부)를 위한 PNG
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
   };
 }
