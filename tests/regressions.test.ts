@@ -6,7 +6,7 @@ import { type AuthContext, signToken, verifyToken } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { CourtSlot, Lesson, MemberProduct, User } from "@/lib/models";
 import { confirmPasswordReset, login, signupAcademy } from "@/lib/services/auth";
-import { createProduct } from "@/lib/services/catalog";
+import { createProduct, deleteProduct } from "@/lib/services/catalog";
 import { changeStatus, enroll } from "@/lib/services/enrollments";
 import {
   cancelRequestSchema, createLesson, decideCancel, listCancelRequests, requestCancel, updateLesson, updateParticipant,
@@ -285,5 +285,25 @@ describe("정기형 상품의 수업 요일", () => {
     await enrollFixed(ctx, m._id, id(free), coachId, [6]);
     const coupon = await createProduct(ctx, { name: "쿠폰", type: "COUPON", totalCount: 5, price: 0, weekdays: [1] });
     expect(coupon.weekdays).toEqual([]);
+  });
+});
+
+describe("상품 삭제", () => {
+  it("삭제해도 이미 결제된 수강권은 남고, 그 상품으로는 새로 결제할 수 없다", async () => {
+    const { ctx, memberId, ticket } = await setup();
+    const productId = (await MemberProduct.findById(ticket._id).lean())!.productId;
+    const res = await deleteProduct(ctx, productId);
+    expect(res.activeTickets).toBe(1);
+    expect((await MemberProduct.findById(ticket._id).lean())!.status).toBe("ACTIVE");
+    expect(await codeOf(enroll(ctx, new Types.ObjectId(memberId), { productId: id(productId), paidAt: "2027-01-02", paymentMethod: "", memo: "" }, NOW)))
+      .toBe("NOT_FOUND");
+    expect(await codeOf(deleteProduct(ctx, productId))).toBe("NOT_FOUND");
+  });
+
+  it("다른 아카데미의 상품은 삭제할 수 없다", async () => {
+    const { ctx } = await setup();
+    const other = await newAcademy();
+    const p = await createProduct(other, { name: "남의 것", type: "COUPON", totalCount: 5, price: 0 });
+    expect(await codeOf(deleteProduct(ctx, p._id))).toBe("NOT_FOUND");
   });
 });

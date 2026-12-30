@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Types } from "mongoose";
 import type { AuthContext } from "../auth";
 import { AppError } from "../errors";
-import { Coach, Product } from "../models";
+import { Coach, MemberProduct, Product } from "../models";
 import { lessonLengthSchema } from "./lessonLength";
 
 export const coachCreateSchema = z.object({
@@ -100,4 +100,15 @@ export async function updateProduct(
   current.set(patch);
   await current.save();
   return current.toObject();
+}
+
+/**
+ * 상품 삭제. 이미 결제된 수강권은 상품 정보를 따로 복사해 두므로(§4.4) 그대로 남고 계속 쓸 수 있다.
+ * 삭제한 상품은 목록에서 사라지고 새로 결제할 수 없다. 되돌릴 수 없으니 잠깐 숨기려면 비활성화를 쓴다.
+ */
+export async function deleteProduct(ctx: AuthContext, id: Types.ObjectId) {
+  const res = await Product.deleteOne({ _id: id, academyId: ctx.academyId });
+  if (res.deletedCount !== 1) throw new AppError("NOT_FOUND");
+  const tickets = await MemberProduct.countDocuments({ academyId: ctx.academyId, productId: id, status: "ACTIVE" });
+  return { deleted: true, activeTickets: tickets };
 }

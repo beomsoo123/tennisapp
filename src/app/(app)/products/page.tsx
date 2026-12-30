@@ -17,6 +17,18 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const load = reload;
 
+  /** 삭제는 되돌릴 수 없으므로 한 번 더 묻는다. 잠깐 숨기려면 비활성화를 권한다. */
+  async function remove(p: Product) {
+    if (!confirm(`"${p.name}" 상품을 삭제할까요?\n\n이미 결제된 수강권은 그대로 남아 계속 쓸 수 있습니다. 삭제는 되돌릴 수 없으니, 잠깐 숨기려면 [비활성화]를 쓰세요.`)) return;
+    try {
+      const r = await api<{ activeTickets: number }>(`/api/products/${p._id}`, { method: "DELETE" });
+      toast(r.activeTickets > 0 ? `삭제했습니다. 사용 중인 수강권 ${r.activeTickets}개는 그대로입니다` : "상품을 삭제했습니다");
+      load();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
   return (
     <>
       <PageHeader title="수강 상품" action={<Button onClick={() => setEditing("new")}>+ 상품 등록</Button>} />
@@ -38,30 +50,41 @@ export default function ProductsPage() {
         ) : (
           <ul className="divide-y divide-zinc-100">
             {items?.map((p) => (
-              <li key={p._id} className="flex flex-wrap items-center gap-2 px-4 py-4">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{p.name}</p>
-                  <p className="text-sm text-zinc-500">
-                    {p.totalCount}회 · {p.lessonMinutes ?? me.rules.lessonMinutes}분 레슨 · {won(p.price)} ·{" "}
-                    {p.type === "FIXED_SCHEDULE" ? `기간 ${p.periodDays}일` : p.validDays ? `유효 ${p.validDays}일` : "기간 없음"}
-                    {p.type === "FIXED_SCHEDULE" && p.weekdays?.length ? ` · 매주 ${weekdaysLabel(p.weekdays)}` : ""}
-                  </p>
+              // 휴대폰: 상품 정보 한 줄 + 버튼 줄, 넓은 화면: 한 줄에 모두
+              <li key={p._id} className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-sm text-zinc-500">
+                      {p.totalCount}회 · {p.lessonMinutes ?? me.rules.lessonMinutes}분 레슨 · {won(p.price)} ·{" "}
+                      {p.type === "FIXED_SCHEDULE" ? `기간 ${p.periodDays}일` : p.validDays ? `유효 ${p.validDays}일` : "기간 없음"}
+                      {p.type === "FIXED_SCHEDULE" && p.weekdays?.length ? ` · 매주 ${weekdaysLabel(p.weekdays)}` : ""}
+                    </p>
+                  </div>
+                  <Badge tone="sky">{PRODUCT_TYPE_LABEL[p.type]}</Badge>
+                  {p.status === "INACTIVE" && <Badge>비활성</Badge>}
                 </div>
-                <Badge tone="sky">{PRODUCT_TYPE_LABEL[p.type]}</Badge>
-                {p.status === "INACTIVE" && <Badge>비활성</Badge>}
+                <div className="flex gap-2">
                 <Button variant="secondary" size="sm" onClick={() => setEditing(p)}>수정</Button>
                 <Button variant="ghost" size="sm"
                   onClick={() => api(`/api/products/${p._id}`, { method: "PATCH", json: { status: p.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" } })
                     .then(load).then(() => toast(p.status === "ACTIVE" ? "비활성화했습니다" : "활성화했습니다")).catch((e) => setError(errorMessage(e)))}>
                   {p.status === "ACTIVE" ? "비활성화" : "활성화"}
                 </Button>
+                <Button variant="ghost" size="sm" className="ml-auto sm:ml-0" onClick={() => remove(p)}>
+                  {/* ghost 버튼의 글자색이 className보다 앞서므로 글자에 직접 색을 준다 */}
+                  <span className="text-rose-600">삭제</span>
+                </Button>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </Card>
       )}
-      <p className="mt-2 px-4 text-xs text-zinc-500">상품을 바꿔도 이미 결제된 수강권에는 영향이 없습니다. 비활성 상품은 새로 결제할 수 없습니다.</p>
+      <p className="mt-2 px-4 text-xs text-zinc-500">
+        상품을 바꾸거나 삭제해도 이미 결제된 수강권에는 영향이 없습니다. 비활성 상품은 새로 결제할 수 없고, 다시 활성화할 수 있습니다.
+      </p>
       {editing && <ProductModal product={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </>
   );
