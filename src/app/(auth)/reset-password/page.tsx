@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button, ErrorText, FloatingInput } from "@/components/ui";
 import { api, errorFields, errorMessage } from "@/lib/client";
+import { FEATURES, PASSWORD_RESET_NOT_READY } from "@/lib/features";
 
 function ResetForm() {
   const token = useSearchParams().get("token");
@@ -39,6 +40,16 @@ function ResetForm() {
     }
   }
 
+  // 메일 연결 전: 이메일을 받는 화면 대신 준비 중 안내 (재설정 링크로 들어온 경우는 그대로 둔다)
+  if (!token && !FEATURES.passwordResetMail) {
+    return (
+      <div className="space-y-2 text-center">
+        <h1 className="pb-2 text-lg font-bold tracking-tight">비밀번호 찾기</h1>
+        <p className="rounded-2xl bg-white p-4 text-sm text-zinc-600">{PASSWORD_RESET_NOT_READY}</p>
+        <Link href="/login" className="inline-flex min-h-12 items-center font-medium text-emerald-700">로그인으로</Link>
+      </div>
+    );
+  }
   if (done) {
     return (
       <div className="space-y-2 text-center">

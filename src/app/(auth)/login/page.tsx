@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button, ErrorText, FloatingInput } from "@/components/ui";
 import { api, errorFields, errorMessage } from "@/lib/client";
+import { FEATURES, PASSWORD_RESET_NOT_READY } from "@/lib/features";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -51,7 +52,13 @@ export default function LoginPage() {
         <Button type="submit" disabled={busy} size="lg">{busy ? "로그인 중…" : "로그인"}</Button>
       {/* 입력칸 글자와 같은 세로선(16)에서 시작한다 */}
       <div className="flex justify-between px-4 text-sm">
-        <Link href="/reset-password" className="inline-flex min-h-12 items-center text-zinc-500 underline-offset-2 hover:underline">비밀번호 찾기</Link>
+        {FEATURES.passwordResetMail ? (
+          <Link href="/reset-password" className="inline-flex min-h-12 items-center text-zinc-500 underline-offset-2 hover:underline">비밀번호 찾기</Link>
+        ) : (
+          // 메일 연결 전에는 화면으로 넘어가지 않고 준비 중이라고 알려 준다 (lib/features.ts)
+          <button type="button" onClick={() => toast(PASSWORD_RESET_NOT_READY, "info")}
+            className="inline-flex min-h-12 items-center text-zinc-500 underline-offset-2 hover:underline">비밀번호 찾기</button>
+        )}
         <Link href="/signup" className="inline-flex min-h-12 items-center font-semibold text-emerald-700 underline-offset-2 hover:underline">가입하기</Link>
       </div>
       </div>
