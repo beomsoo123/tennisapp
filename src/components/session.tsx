@@ -12,6 +12,8 @@ export interface Me {
   email: string;
   academy: { _id: string; name: string };
   rules: { lessonMinutes: number; lessonLengths: number[]; openTime: string; closeTime: string };
+  /** 앱 푸시 공개 키 (비어 있으면 이 배포는 푸시를 보내지 않는다) */
+  pushPublicKey?: string;
   member?: { _id: string; name: string };
   products?: MyProduct[];
   coaches?: { _id: string; name: string }[];

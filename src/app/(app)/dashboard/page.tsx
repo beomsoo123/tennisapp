@@ -21,6 +21,8 @@ interface Summary {
   activeMembers: number; pausedMembers: number; todayLessonCount: number; todayParticipantCount: number;
   monthCompletedLessons: number; lowRemaining: { _id: string; name: string; phone: string; remaining: number }[];
   todayLessons: CalLesson[]; cancelRequests: CancelRequestRow[];
+  /** 끝났는데 완료·노쇼를 누르지 않은 예약 */
+  unprocessed: { count: number; items: { lessonId: string; participantId: string; startAt: string; memberName: string }[] };
 }
 
 function Stat({ label, value, sub }: { label: string; value: number; sub?: string }) {
@@ -49,6 +51,7 @@ export default function DashboardPage() {
       </div>
       {/* 숫자 카드 묶음(8)과 아래 목록 카드들은 다른 묶음이라 24를 띄운다. */}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        {data.unprocessed.count > 0 && <UnprocessedCard data={data.unprocessed} onChanged={reload} />}
         <CancelRequestsCard rows={data.cancelRequests} onChanged={reload} />
         <Card>
           <div className="mb-2 flex items-center justify-between">
@@ -92,6 +95,57 @@ export default function DashboardPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+/**
+ * 지난 레슨 미처리: 끝났는데 완료·노쇼를 누르지 않아 횟수가 차감되지 않은 예약.
+ * [모두 완료 처리]로 한 번에 1회씩 차감한다. 노쇼인 회원은 먼저 캘린더에서 노쇼로 바꿔 둔다.
+ */
+function UnprocessedCard({ data, onChanged }: { data: Summary["unprocessed"]; onChanged: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function completeAll() {
+    if (!confirm(`지난 레슨 ${data.count}건을 모두 완료 처리할까요? 회원마다 1회씩 차감됩니다.\n노쇼인 회원이 있으면 먼저 캘린더에서 노쇼로 바꿔 주세요.`)) return;
+    setBusy(true);
+    try {
+      const r = await api<{ completed: number; skipped: { memberName: string; when: string; reason: string }[] }>("/api/lessons/complete-past", { method: "POST" });
+      if (r.skipped.length) {
+        toast.error(`${r.completed}건 완료, ${r.skipped.length}건은 처리하지 못했어요 (${r.skipped[0].memberName} ${r.skipped[0].when}: ${r.skipped[0].reason})`);
+      } else {
+        toast(`${r.completed}건을 완료 처리했습니다`);
+      }
+      onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card>
+      <div className="mb-2 flex items-center gap-2">
+        <h2 className="text-lg font-bold tracking-tight">지난 레슨 미처리</h2>
+        <Badge tone="rose">{data.count}건</Badge>
+      </div>
+      <p className="text-sm text-zinc-500">끝났지만 완료·노쇼를 누르지 않아 횟수가 차감되지 않은 예약입니다.</p>
+      <ul className="my-4 divide-y divide-zinc-100">
+        {data.items.map((it) => {
+          const d = kstDate(it.startAt);
+          return (
+            <li key={it.participantId} className="flex items-center justify-between py-2 text-[15px]">
+              <span className="font-medium">{it.memberName}</span>
+              <span className="text-sm text-zinc-500 tabular-nums">{Number(d.slice(5, 7))}/{Number(d.slice(8, 10))} ({WEEKDAYS[weekday(d)]}) {kstTime(it.startAt)}</span>
+            </li>
+          );
+        })}
+        {data.count > data.items.length && <li className="py-2 text-sm text-zinc-500">외 {data.count - data.items.length}건</li>}
+      </ul>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Link href="/calendar?view=week"><Button variant="secondary" size="sm">캘린더에서 하나씩</Button></Link>
+        <Button size="sm" disabled={busy} onClick={completeAll}>{busy ? "처리 중…" : "모두 완료 처리"}</Button>
+      </div>
+    </Card>
   );
 }
 

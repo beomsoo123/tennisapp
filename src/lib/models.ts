@@ -75,6 +75,8 @@ const userSchema = new Schema(
     profile: { type: profileSchema, default: null },
     termsAgreedAt: { type: Date, default: null },
     privacyAgreedAt: { type: Date, default: null },
+    /** 업체 계정: 오늘 레슨 요약 알림을 보낸 날 (KST "YYYY-MM-DD"). 하루 한 번만 보낸다. */
+    lastDailySummaryOn: { type: String, default: null },
   },
   ts,
 );
@@ -247,6 +249,9 @@ const participantSchema = new Schema(
     statusChangedAt: { type: Date, default: () => new Date() },
     createdAt: { type: Date, default: () => new Date() },
     cancelRequest: { type: cancelRequestSchema, default: null },
+    /** 예약 알림을 보낸 시각. 같은 알림을 두 번 보내지 않게 표시한다 (services/reminders.ts). */
+    remindedDayBeforeAt: { type: Date, default: null },
+    remindedBeforeStartAt: { type: Date, default: null },
   },
   { _id: true },
 );
@@ -291,6 +296,41 @@ const courtSlotSchema = new Schema({
 });
 courtSlotSchema.index({ academyId: 1, slotStart: 1 }, { unique: true });
 
+// push_subscriptions: 기기(브라우저)마다 하나. 같은 기기에서 다른 계정으로 로그인하면 그 계정으로 옮긴다.
+const pushSubscriptionSchema = new Schema(
+  {
+    userId: { type: ObjectId, required: true, index: true },
+    endpoint: { type: String, required: true, unique: true },
+    keys: {
+      p256dh: { type: String, required: true },
+      auth: { type: String, required: true },
+    },
+    userAgent: { type: String, default: "" },
+  },
+  ts,
+);
+
+/**
+ * notifications: 앱 안 알림함. 푸시를 못 받는 기기(홈 화면에 추가하지 않은 아이폰 등)에서도 여기서 본다.
+ * kind는 알림 설정의 어느 항목에 속하는지 (푸시를 보낼지 정할 때 쓴다).
+ */
+export const NOTIFICATION_KINDS = ["changes", "dayBeforeEvening", "beforeStart", "lowRemaining", "dailySummary"] as const;
+const notificationSchema = new Schema(
+  {
+    userId: { type: ObjectId, required: true },
+    kind: { type: String, enum: NOTIFICATION_KINDS, required: true },
+    title: { type: String, required: true },
+    body: { type: String, default: "" },
+    /** 눌렀을 때 갈 화면 */
+    url: { type: String, default: "/" },
+    readAt: { type: Date, default: null },
+  },
+  ts,
+);
+notificationSchema.index({ userId: 1, createdAt: -1 });
+// 오래된 알림은 90일 뒤 자동으로 지운다.
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 86_400 });
+
 export type AcademyDoc = InferSchemaType<typeof academySchema> & { _id: Types.ObjectId };
 export type UserDoc = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId };
 export type CoachDoc = InferSchemaType<typeof coachSchema> & { _id: Types.ObjectId };
@@ -313,6 +353,9 @@ export const CountAdjustment = model("CountAdjustment", countAdjustmentSchema);
 export const Lesson = model("Lesson", lessonSchema);
 export const CourtSlot = model("CourtSlot", courtSlotSchema);
 export const CalendarEvent = model("CalendarEvent", calendarEventSchema);
+export const PushSubscription = model("PushSubscription", pushSubscriptionSchema);
+export const Notification = model("Notification", notificationSchema);
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const allModels: Model<unknown>[] = [
   Academy,
@@ -325,4 +368,6 @@ export const allModels: Model<unknown>[] = [
   Lesson,
   CourtSlot,
   CalendarEvent,
+  PushSubscription,
+  Notification,
 ] as unknown as Model<unknown>[];

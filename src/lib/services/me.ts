@@ -16,6 +16,8 @@ export async function getMe(ctx: AuthContext) {
       lessonMinutes: config.lessonMinutes, lessonLengths: config.lessonLengths,
       openTime: config.openTime, closeTime: config.closeTime,
     },
+    /** 앱 푸시 공개 키. 비어 있으면 이 배포는 푸시를 보내지 않는다 (알림함만). */
+    pushPublicKey: config.push.publicKey,
   };
   if (ctx.role === "ACADEMY") return base;
   const [member, products, coaches] = await Promise.all([

@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
-import { Card, ErrorState, ErrorText, PageHeader, Skeleton, SkeletonScreen, Stepper } from "@/components/ui";
+import { Button, Card, ErrorState, ErrorText, PageHeader, Skeleton, SkeletonScreen, Stepper } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
+import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 
 interface Settings {
   enabled: boolean; dayBeforeEvening: boolean; beforeStart: boolean; beforeStartMinutes: number;
@@ -22,6 +23,57 @@ function Toggle({ label, desc, checked, disabled, onChange }: {
       <input type="checkbox" role="switch" className="h-5 w-9 accent-emerald-700" checked={checked} disabled={disabled}
         onChange={(e) => onChange(e.target.checked)} />
     </label>
+  );
+}
+
+/** 이 기기(브라우저)에서 앱 푸시를 받을지. 계정 설정과 따로, 기기마다 켠다. */
+function DevicePush({ publicKey }: { publicKey?: string }) {
+  const toast = useToast();
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { pushState().then(setState); }, []);
+
+  async function toggle() {
+    setBusy(true);
+    try {
+      if (state === "on") {
+        await disablePush();
+        toast("이 기기 알림을 껐습니다");
+      } else if (await enablePush(publicKey ?? "")) {
+        toast("이 기기에서 알림을 받습니다");
+      } else {
+        toast.error("알림이 허용되지 않았습니다");
+      }
+      setState(await pushState());
+    } catch {
+      toast.error("알림을 켜지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const note: Record<PushState, string> = {
+    on: "이 기기로 알림이 옵니다.",
+    off: "켜면 레슨 알림과 예약 변경 소식이 이 기기로 옵니다.",
+    denied: "이 브라우저에서 알림이 차단되어 있어요. 브라우저(또는 휴대폰) 설정에서 이 사이트 알림을 허용해 주세요.",
+    "needs-install": "아이폰은 사파리 공유 버튼 → [홈 화면에 추가]로 앱을 설치한 뒤, 그 앱에서 알림을 켤 수 있어요.",
+    unsupported: "이 브라우저는 앱 푸시를 지원하지 않아요. 알림은 앱 안 알림함에서 볼 수 있어요.",
+  };
+  const ready = Boolean(publicKey);
+  return (
+    <Card className="mb-6 flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-[16px] font-semibold">이 기기 알림</p>
+        {state && (state === "on" || state === "off") && ready && (
+          <Button size="sm" variant={state === "on" ? "secondary" : "primary"} disabled={busy} onClick={toggle}>
+            {state === "on" ? "끄기" : "알림 켜기"}
+          </Button>
+        )}
+      </div>
+      <p className="text-sm text-zinc-500">
+        {!ready ? "앱 푸시가 아직 준비되지 않았어요. 알림은 앱 안 알림함에서 볼 수 있어요." : state ? note[state] : "확인하는 중…"}
+      </p>
+    </Card>
   );
 }
 
@@ -69,6 +121,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="알림 설정" />
+      <DevicePush publicKey={me.pushPublicKey} />
       <ErrorText error={error} />
       <Card className="divide-y divide-zinc-100 py-0">
         <Toggle label="알림 받기" checked={s.enabled} onChange={(v) => patch({ enabled: v })} />
@@ -81,16 +134,20 @@ export default function SettingsPage() {
                 value={s.beforeStartMinutes} disabled={off || !s.beforeStart}
                 onChange={(n) => { setS({ ...s, beforeStartMinutes: n }); patchSoon({ beforeStartMinutes: n }); }} />
             </div>
-            <Toggle label="예약 변경·취소" checked={s.changes} disabled={off} onChange={(v) => patch({ changes: v })} />
+            <Toggle label="예약 변경·취소" desc="레슨이 잡히거나 바뀔 때, 취소·변경 신청 결과" checked={s.changes} disabled={off} onChange={(v) => patch({ changes: v })} />
+            <Toggle label="수강권 잔여 부족" desc="잔여 2회 이하가 되면" checked={s.lowRemaining} disabled={off} onChange={(v) => patch({ lowRemaining: v })} />
           </>
         ) : (
           <>
-            <Toggle label="오늘 레슨 요약 (아침)" checked={s.dailySummary} disabled={off} onChange={(v) => patch({ dailySummary: v })} />
+            <Toggle label="회원 예약·취소 신청" desc="회원이 예약하거나 취소·변경을 신청하면" checked={s.changes} disabled={off} onChange={(v) => patch({ changes: v })} />
+            <Toggle label="오늘 레슨 요약 (아침 7시 무렵)" checked={s.dailySummary} disabled={off} onChange={(v) => patch({ dailySummary: v })} />
             <Toggle label="잔여 2회 이하 회원 알림" checked={s.lowRemaining} disabled={off} onChange={(v) => patch({ lowRemaining: v })} />
           </>
         )}
       </Card>
-      <p className="mt-2 px-4 text-xs text-zinc-500">설정은 저장되지만, 푸시 발송 기능은 아직 연결되지 않았습니다.</p>
+      <p className="mt-2 px-4 text-xs text-zinc-500">
+        끈 항목은 이 기기로 푸시가 오지 않습니다. 예약 변경 소식은 끄더라도 앱 안 알림함에는 남습니다.
+      </p>
     </>
   );
 }

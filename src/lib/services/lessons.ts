@@ -8,11 +8,13 @@ import { CourtSlot, Lesson, type LessonDoc, Member, MemberProduct } from "../mod
 import { addDays, addMinutes, isValidDate, kstDate, kstTime, kstToUtc, TIME_RE } from "../time";
 import { requireActiveCoach } from "./catalog";
 import { groupMinutes, ticketMinutes } from "./lessonLength";
+import { notifyAcademy, notifyMember } from "./notify";
 import {
   assertUsableOn,
   consume,
   isPausedOn,
   pickTicket,
+  remainingCount,
   release,
   reserve,
   reserveAny,
@@ -70,6 +72,19 @@ export const lessonRangeSchema = z.object({
 
 type ParticipantStatus = "RESERVED" | "COMPLETED" | "NO_SHOW" | "CANCELED";
 const oid = (v: string) => new Types.ObjectId(v);
+
+/** 알림 글에 쓰는 시각: "1월 12일 (화) 19:00" */
+export function slotText(at: Date) {
+  const d = kstDate(at);
+  return `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 (${"일월화수목금토"[new Date(`${d}T00:00:00Z`).getUTCDay()]}) ${kstTime(at)}`;
+}
+
+/** 다른 작업 안에서 부를 때 알림을 겹쳐 보내지 않게 끈다 (예: 변경 승인 안의 레슨 옮기기) */
+interface Quiet { silent?: boolean }
+
+async function memberName(memberId: Types.ObjectId) {
+  return (await Member.findById(memberId, { name: 1 }).lean())?.name ?? "회원";
+}
 const ACTIVE_PARTICIPANT = ["RESERVED", "COMPLETED", "NO_SHOW"];
 
 // ---------------------------------------------------------------------------
@@ -278,7 +293,7 @@ export async function createLesson(
       throw new AppError("FORBIDDEN", "본인 예약만 만들 수 있습니다.");
     }
   }
-  return createLessonAt(
+  const lesson = await createLessonAt(
     ctx.academyId,
     ctx.userId,
     {
@@ -289,6 +304,20 @@ export async function createLesson(
     },
     { memberBooking: ctx.role === "MEMBER", now },
   );
+  // 회원이 직접 예약하면 업체에, 업체가 잡아 주면 그 회원들에게 알린다. 지난 레슨(기록용)은 알리지 않는다.
+  if (lesson.startAt.getTime() > now.getTime()) {
+    const when = slotText(lesson.startAt);
+    if (ctx.role === "MEMBER") {
+      await notifyAcademy(ctx.academyId, {
+        kind: "changes", title: `${await memberName(ctx.memberId!)} 회원이 예약했어요`, body: when, url: "/calendar?view=day",
+      });
+    } else {
+      for (const p of lesson.participants) {
+        await notifyMember(p.memberId, { kind: "changes", title: "레슨이 잡혔어요", body: when, url: "/calendar" });
+      }
+    }
+  }
+  return lesson;
 }
 
 // ---------------------------------------------------------------------------
@@ -307,6 +336,26 @@ async function flipStatus(
     { $set: { "participants.$.status": to, "participants.$.statusChangedAt": new Date() } },
   );
   return res.modifiedCount === 1;
+}
+
+/** 차감 뒤 잔여가 얼마 남지 않으면 회원에게 알린다 (잔여 2회 이하). */
+async function warnLowRemaining(memberId: Types.ObjectId, mpId: Types.ObjectId) {
+  const mp = await MemberProduct.findById(mpId, { totalCount: 1, usedCount: 1, productName: 1 }).lean();
+  if (!mp) return;
+  const left = remainingCount(mp);
+  if (left > config.lowRemainingThreshold) return;
+  await notifyMember(memberId, {
+    kind: "lowRemaining",
+    title: left === 0 ? "수강권을 다 썼어요" : `수강권이 ${left}회 남았어요`,
+    body: `${mp.productName} · 아카데미에 연장을 문의해 보세요`,
+    url: "/my",
+  });
+  const academyId = (await Member.findById(memberId, { academyId: 1 }).lean())?.academyId;
+  if (academyId) {
+    await notifyAcademy(academyId, {
+      kind: "lowRemaining", title: `${await memberName(memberId)} 회원 잔여 ${left}회`, body: mp.productName, url: `/members/${memberId}`,
+    });
+  }
 }
 
 /** 남은 참여자가 없으면 레슨을 취소하고 코트를 비운다. */
@@ -334,6 +383,7 @@ export async function updateParticipant(
   lessonId: Types.ObjectId,
   pid: Types.ObjectId,
   input: z.infer<typeof participantUpdateSchema>,
+  opts: Quiet = {},
 ) {
   const lesson = await Lesson.findOne({ _id: lessonId, academyId: ctx.academyId }).lean();
   const p = lesson?.participants.find((x) => x._id.equals(pid));
@@ -357,6 +407,9 @@ export async function updateParticipant(
     await release(p.memberProductId);
     await settlePendingRequest(lessonId, pid, "APPROVED");
     await closeIfEmpty(lessonId);
+    if (!opts.silent && lesson.startAt.getTime() > Date.now()) {
+      await notifyMember(p.memberId, { kind: "changes", title: "레슨이 취소됐어요", body: `${slotText(lesson.startAt)} · 횟수는 돌아왔어요`, url: "/calendar" });
+    }
     return getLesson(ctx, lessonId);
   }
 
@@ -373,6 +426,7 @@ export async function updateParticipant(
       await flipStatus(lessonId, pid, [input.status], "RESERVED");
       throw err;
     }
+    await warnLowRemaining(p.memberId, p.memberProductId);
   } else {
     // 완료 ↔ 노쇼: 둘 다 1회 차감이므로 횟수 변화 없음
     await flipStatus(lessonId, pid, ["COMPLETED", "NO_SHOW"], input.status);
@@ -444,6 +498,12 @@ export async function requestCancel(
     },
   );
   if (res.modifiedCount !== 1) throw new AppError("INVALID_STATE", "이미 취소 신청을 했습니다. 아카데미의 확인을 기다려 주세요.");
+  await notifyAcademy(ctx.academyId, {
+    kind: "changes",
+    title: `${await memberName(p.memberId)} 회원 ${desiredStartAt ? "변경" : "취소"} 신청`,
+    body: `${slotText(lesson.startAt)}${desiredStartAt ? ` → ${slotText(desiredStartAt)}` : ""} · ${input.reason}`.slice(0, 180),
+    url: "/dashboard",
+  });
   return getLesson(ctx, lessonId);
 }
 
@@ -475,14 +535,22 @@ export async function decideCancel(
     }
     const movedTo = await moveParticipant(ctx, lesson, p, to, now);
     await settlePendingRequest(lessonId, pid, "APPROVED", movedTo);
+    await notifyMember(p.memberId, { kind: "changes", title: "변경 신청이 승인됐어요", body: `${slotText(lesson.startAt)} → ${slotText(to)}`, url: "/calendar" });
     return getLesson(ctx, movedTo);
   }
   if (input.decision === "REJECT" || p.status !== "RESERVED") {
     // 이미 완료·노쇼·취소로 처리된 예약이면 신청은 거절로 닫는다.
     await settlePendingRequest(lessonId, pid, input.decision === "APPROVE" && p.status === "CANCELED" ? "APPROVED" : "REJECTED");
+    if (input.decision === "REJECT") {
+      await notifyMember(p.memberId, { kind: "changes", title: "취소 신청이 거절됐어요", body: `${slotText(lesson.startAt)} 예약은 그대로예요`, url: "/calendar" });
+    }
     return getLesson(ctx, lessonId);
   }
-  return updateParticipant(ctx, lessonId, pid, { status: "CANCELED" });
+  const out = await updateParticipant(ctx, lessonId, pid, { status: "CANCELED" }, { silent: true });
+  await notifyMember(p.memberId, {
+    kind: "changes", title: "취소 신청이 승인됐어요", body: `${slotText(lesson.startAt)} · 횟수는 돌아왔어요. 새 날짜는 아카데미와 잡아 주세요`, url: "/calendar",
+  });
+  return out;
 }
 
 /** 한 회원의 예약을 다른 시각으로 옮기고, 옮겨 간 레슨 id를 돌려준다. */
@@ -496,7 +564,7 @@ async function moveParticipant(
   const live = lesson.participants.filter((x) => x.status !== "CANCELED");
   if (live.length === 1) {
     // 혼자인 레슨: 레슨 자체를 옮긴다 (예약·길이 그대로, 코트 겹침은 updateLesson이 막는다).
-    await updateLesson(ctx, lesson._id, { date: kstDate(to), time: kstTime(to) }, now);
+    await updateLesson(ctx, lesson._id, { date: kstDate(to), time: kstTime(to) }, now, { silent: true });
     return lesson._id;
   }
   // 단체 레슨: 이 회원만 빼고 같은 선생님·같은 수강권으로 새 레슨을 잡는다. 실패하면 원래대로 되돌린다.
@@ -559,6 +627,7 @@ export async function updateLesson(
   lessonId: Types.ObjectId,
   input: z.infer<typeof lessonUpdateSchema>,
   now = new Date(),
+  opts: Quiet = {},
 ) {
   const lesson = await Lesson.findOne({ _id: lessonId, academyId: ctx.academyId });
   if (!lesson) throw new AppError("NOT_FOUND");
@@ -572,6 +641,11 @@ export async function updateLesson(
     for (const p of live) await cancelParticipant(lesson, p._id, p.memberProductId);
     await Lesson.updateOne({ _id: lessonId }, { $set: { status: "CANCELED" } });
     await CourtSlot.deleteMany({ lessonId });
+    if (!opts.silent && lesson.startAt.getTime() > now.getTime()) {
+      for (const p of live) {
+        await notifyMember(p.memberId, { kind: "changes", title: "레슨이 취소됐어요", body: `${slotText(lesson.startAt)} · 횟수는 돌아왔어요`, url: "/calendar" });
+      }
+    }
     return getLesson(ctx, lessonId);
   }
 
@@ -585,6 +659,8 @@ export async function updateLesson(
   // 이전 슬롯은 저장이 끝난 뒤에만 지운다. 그래야 실패해도 원래 시간의 코트가 비지 않는다.
   const insertedSlots: Date[] = [];
   let staleSlots: Date[] = [];
+  /** 시간을 옮겼으면 원래 시작 시각 (알림용) */
+  let movedFrom: Date | null = null;
   let added: Awaited<ReturnType<typeof bookParticipants>> = [];
   try {
   if (input.date || input.time) {
@@ -608,6 +684,7 @@ export async function updateLesson(
       await occupySlots(ctx.academyId, lessonId, fresh);
       insertedSlots.push(...fresh);
       staleSlots = [...oldKeys].filter((k) => !nextKeys.has(k)).map((k) => new Date(k));
+      movedFrom = lesson.startAt;
       lesson.startAt = startAt;
       lesson.endAt = endAt;
     }
@@ -639,6 +716,18 @@ export async function updateLesson(
     throw err;
   }
   if (staleSlots.length) await CourtSlot.deleteMany({ lessonId, slotStart: { $in: staleSlots } });
+  if (!opts.silent && movedFrom) {
+    for (const p of live) {
+      await notifyMember(p.memberId, {
+        kind: "changes", title: "레슨 시간이 바뀌었어요", body: `${slotText(movedFrom)} → ${slotText(lesson.startAt)}`, url: "/calendar",
+      });
+    }
+  }
+  for (const p of added) {
+    if (!opts.silent && lesson.startAt.getTime() > now.getTime()) {
+      await notifyMember(p.memberId, { kind: "changes", title: "레슨이 잡혔어요", body: slotText(lesson.startAt), url: "/calendar" });
+    }
+  }
   return getLesson(ctx, lessonId);
 }
 
@@ -787,4 +876,48 @@ export async function listLessons(ctx: AuthContext, range: z.infer<typeof lesson
       .filter((l) => !mineIds.has(l._id.toString()))
       .map((l) => ({ _id: l._id, startAt: l.startAt, endAt: l.endAt, mine: false, busy: true })),
   ].sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+}
+
+// ---------------------------------------------------------------------------
+// 지난 레슨 한 번에 처리
+// ---------------------------------------------------------------------------
+
+/** 끝났는데 아직 완료·노쇼를 누르지 않은 예약 (오래된 순). 업체 대시보드에 보여 준다. */
+export async function listUnprocessed(ctx: AuthContext, now = new Date(), limit = 5) {
+  const lessons = await Lesson.find({
+    academyId: ctx.academyId, status: "ACTIVE", endAt: { $lte: now }, "participants.status": "RESERVED",
+  }).sort({ startAt: 1 }).lean();
+  const rows = lessons.flatMap((l) => l.participants.filter((p) => p.status === "RESERVED").map((p) => ({ l, p })));
+  const names = new Map((await Member.find({ _id: { $in: rows.slice(0, limit).map((r) => r.p.memberId) } }, { name: 1 }).lean())
+    .map((m) => [m._id.toString(), m.name]));
+  return {
+    count: rows.length,
+    items: rows.slice(0, limit).map(({ l, p }) => ({
+      lessonId: l._id, participantId: p._id, startAt: l.startAt, memberName: names.get(p.memberId.toString()) ?? "회원",
+    })),
+  };
+}
+
+/**
+ * 지난 레슨의 남은 예약을 모두 완료로 처리한다 (1회씩 차감). 노쇼인 회원은 먼저 노쇼로 바꿔 두고 부른다.
+ * 휴회 기간이라 차감할 수 없는 것 등은 건너뛰고 이유를 돌려준다.
+ */
+export async function completePast(ctx: AuthContext, now = new Date()) {
+  const lessons = await Lesson.find({
+    academyId: ctx.academyId, status: "ACTIVE", endAt: { $lte: now }, "participants.status": "RESERVED",
+  }).sort({ startAt: 1 }).lean();
+  let completed = 0;
+  const skipped: { memberName: string; when: string; reason: string }[] = [];
+  for (const l of lessons) {
+    for (const p of l.participants) {
+      if (p.status !== "RESERVED") continue;
+      try {
+        await updateParticipant(ctx, l._id, p._id, { status: "COMPLETED" });
+        completed++;
+      } catch (err) {
+        skipped.push({ memberName: await memberName(p.memberId), when: slotText(l.startAt), reason: err instanceof Error ? err.message : "처리하지 못했습니다." });
+      }
+    }
+  }
+  return { completed, skipped };
 }

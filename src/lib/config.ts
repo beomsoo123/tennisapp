@@ -50,6 +50,17 @@ export const config = {
   adultAge: 19,
   passwordResetMinutes: 30,
   lowRemainingThreshold: 2,
+  /**
+   * 앱 푸시(웹 푸시) VAPID 키. 없으면 푸시는 보내지 않고 앱 안 알림함에만 쌓는다 (오류 아님).
+   * 키 만들기: node -e "console.log(require('web-push').generateVAPIDKeys())"
+   */
+  push: {
+    publicKey: process.env.VAPID_PUBLIC_KEY ?? "",
+    privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
+    subject: process.env.VAPID_SUBJECT ?? "https://tennisapp-omlo.vercel.app",
+  },
+  /** 예약 알림 스케줄(/api/cron/reminders)이 보내는 Bearer 값. 없으면 그 경로는 항상 거절한다. */
+  cronSecret: process.env.CRON_SECRET ?? "",
 };
 
 if (!config.lessonLengths.includes(config.lessonMinutes)) config.lessonLengths.push(config.lessonMinutes);

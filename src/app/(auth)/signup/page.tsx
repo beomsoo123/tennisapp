@@ -25,8 +25,8 @@ type Form = typeof EMPTY;
 
 /** 동의 항목. required는 체크하지 않으면 가입할 수 없다. */
 const CONSENTS = [
-  { key: "agreeTerms", label: "서비스 이용약관 동의", required: true },
-  { key: "agreePrivacy", label: "개인정보 수집·이용 동의", detail: "이름·생년월일·연락처, 신분확인 사진 (회원 탈퇴·삭제 시 함께 삭제)", required: true },
+  { key: "agreeTerms", label: "서비스 이용약관 동의", href: "/terms", required: true },
+  { key: "agreePrivacy", label: "개인정보 수집·이용 동의", href: "/privacy", detail: "이름·생년월일·연락처, 신분확인 사진 (회원 탈퇴·삭제 시 함께 삭제)", required: true },
   { key: "agreeNotifications", label: "레슨 알림 받기", detail: "예약 전날·시작 전 알림, 예약 변경 알림", required: false },
 ] as const;
 
@@ -124,8 +124,8 @@ export default function SignupPage() {
           </label>
           <ul className="space-y-2 pt-4">
             {CONSENTS.map((c) => (
-              <li key={c.key}>
-                <label className="flex items-start gap-2 text-sm">
+              <li key={c.key} className="flex items-start gap-2">
+                <label className="flex flex-1 items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-2 h-5 w-5 shrink-0 accent-emerald-600" required={c.required}
                     checked={form[c.key]} onChange={(e) => set(c.key, e.target.checked)} />
                   <span>
@@ -134,6 +134,11 @@ export default function SignupPage() {
                     {"detail" in c && <span className="mt-2 block text-xs text-zinc-500">{c.detail}</span>}
                   </span>
                 </label>
+                {"href" in c && (
+                  <a href={c.href} target="_blank" rel="noopener" className="-my-2 flex min-h-12 shrink-0 items-center px-2 text-sm font-medium text-zinc-500 underline underline-offset-2">
+                    보기
+                  </a>
+                )}
               </li>
             ))}
           </ul>
