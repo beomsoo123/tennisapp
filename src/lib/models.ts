@@ -314,7 +314,7 @@ const pushSubscriptionSchema = new Schema(
  * notifications: 앱 안 알림함. 푸시를 못 받는 기기(홈 화면에 추가하지 않은 아이폰 등)에서도 여기서 본다.
  * kind는 알림 설정의 어느 항목에 속하는지 (푸시를 보낼지 정할 때 쓴다).
  */
-export const NOTIFICATION_KINDS = ["changes", "dayBeforeEvening", "beforeStart", "lowRemaining", "dailySummary"] as const;
+export const NOTIFICATION_KINDS = ["changes", "dayBeforeEvening", "beforeStart", "lowRemaining", "dailySummary", "announcement"] as const;
 const notificationSchema = new Schema(
   {
     userId: { type: ObjectId, required: true },
@@ -330,6 +330,22 @@ const notificationSchema = new Schema(
 notificationSchema.index({ userId: 1, createdAt: -1 });
 // 오래된 알림은 90일 뒤 자동으로 지운다.
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 86_400 });
+
+// announcements: 업체가 회원들에게 보낸 공지 기록
+const announcementSchema = new Schema(
+  {
+    academyId: { type: ObjectId, required: true },
+    title: { type: String, required: true },
+    body: { type: String, default: "" },
+    /** ALL: 전체 회원, DATE: 그날 레슨이 있는 회원 */
+    target: { type: String, enum: ["ALL", "DATE"], required: true },
+    date: { type: String, default: null },
+    recipientCount: { type: Number, default: 0 },
+    createdBy: { type: ObjectId, required: true },
+  },
+  ts,
+);
+announcementSchema.index({ academyId: 1, createdAt: -1 });
 
 export type AcademyDoc = InferSchemaType<typeof academySchema> & { _id: Types.ObjectId };
 export type UserDoc = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId };
@@ -355,6 +371,7 @@ export const CourtSlot = model("CourtSlot", courtSlotSchema);
 export const CalendarEvent = model("CalendarEvent", calendarEventSchema);
 export const PushSubscription = model("PushSubscription", pushSubscriptionSchema);
 export const Notification = model("Notification", notificationSchema);
+export const Announcement = model("Announcement", announcementSchema);
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const allModels: Model<unknown>[] = [
@@ -370,4 +387,5 @@ export const allModels: Model<unknown>[] = [
   CalendarEvent,
   PushSubscription,
   Notification,
+  Announcement,
 ] as unknown as Model<unknown>[];

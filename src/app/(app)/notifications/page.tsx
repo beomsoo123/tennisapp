@@ -10,7 +10,7 @@ import { api } from "@/lib/client";
 interface Item { _id: string; kind: string; title: string; body: string; url: string; readAt: string | null; createdAt: string }
 
 const KIND_ICON: Record<string, IconName> = {
-  changes: "repeat", dayBeforeEvening: "calendar", beforeStart: "clock", lowRemaining: "ticket", dailySummary: "dashboard",
+  changes: "repeat", dayBeforeEvening: "calendar", beforeStart: "clock", lowRemaining: "ticket", dailySummary: "dashboard", announcement: "bell",
 };
 
 /** "방금", "5분 전", "3시간 전", "어제", "12월 28일" */

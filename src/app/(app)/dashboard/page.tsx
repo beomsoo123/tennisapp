@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { AnnouncementsCard } from "@/components/announce";
 import { CancelDecisionButtons, type CancelDecision, DECISION_DONE, DesiredSlot } from "@/components/cancelRequest";
 import { useToast } from "@/components/toast";
 import { useLoad } from "@/components/useLoad";
@@ -53,6 +54,7 @@ export default function DashboardPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {data.unprocessed.count > 0 && <UnprocessedCard data={data.unprocessed} onChanged={reload} />}
         <CancelRequestsCard rows={data.cancelRequests} onChanged={reload} />
+        <AnnouncementsCard />
         <Card>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight">오늘 레슨</h2>

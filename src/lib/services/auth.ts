@@ -4,10 +4,11 @@ import { z } from "zod";
 import { type AccountClaims, hashPassword, signToken, verifyPassword } from "../auth";
 import { config } from "../config";
 import { AppError } from "../errors";
-import { Academy, Member, User } from "../models";
+import { Academy, Member, Notification, PushSubscription, User } from "../models";
 import { ageOn, isValidDate, todayKst } from "../time";
 import { sendMail } from "../mailer";
 import { APP_NAME } from "../brand";
+import { notifyAcademy } from "./notify";
 
 const email = z.string().trim().toLowerCase().email("이메일 형식이 올바르지 않습니다.");
 const password = z.string().min(8, "비밀번호는 8자 이상이어야 합니다.").max(100);
@@ -210,4 +211,36 @@ export async function confirmPasswordReset(input: z.infer<typeof resetConfirmSch
     },
   );
   if (!user) throw new AppError("INVALID_RESET_TOKEN");
+}
+
+export const withdrawSchema = z.object({ password: z.string().min(1, "비밀번호를 입력하세요.").max(100) });
+
+/**
+ * 개인회원 탈퇴: 로그인 계정(이메일·비밀번호·가입 정보), 알림함, 푸시 기기 등록을 지운다.
+ * 아카데미의 회원 카드와 수강 기록은 아카데미가 관리하는 기록이라 남기고, 계정 연결만 끊는다
+ * (앱을 지워도 아카데미에는 계속 다닐 수 있다). 업체에는 탈퇴했다고 알린다.
+ * 업체 계정은 아카데미 전체 데이터가 걸려 있어 여기서 탈퇴할 수 없다.
+ */
+export async function withdrawMember(account: AccountClaims, input: z.infer<typeof withdrawSchema>) {
+  const user = await User.findById(account.userId).lean();
+  if (!user) throw new AppError("UNAUTHORIZED");
+  if (user.role !== "MEMBER") throw new AppError("FORBIDDEN", "업체 계정 탈퇴는 운영자에게 문의해 주세요.");
+  if (!(await verifyPassword(input.password, user.passwordHash))) {
+    throw new AppError("VALIDATION_ERROR", "비밀번호가 맞지 않습니다.", { password: "비밀번호가 맞지 않습니다." });
+  }
+  const member = account.memberId
+    ? await Member.findOneAndUpdate({ _id: account.memberId, userId: user._id }, { $set: { userId: null } }, { new: true }).lean()
+    : null;
+  await Promise.all([
+    PushSubscription.deleteMany({ userId: user._id }),
+    Notification.deleteMany({ userId: user._id }),
+  ]);
+  await User.deleteOne({ _id: user._id });
+  if (member) {
+    await notifyAcademy(member.academyId, {
+      kind: "changes", title: `${member.name} 회원이 앱에서 탈퇴했어요`,
+      body: "회원 카드와 수강 기록은 그대로 남아 있습니다. 예약도 그대로예요.", url: `/members/${member._id}`,
+    });
+  }
+  return { ok: true };
 }

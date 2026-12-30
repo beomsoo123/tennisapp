@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/session";
 import { useToast } from "@/components/toast";
+import { WithdrawButton } from "@/components/withdraw";
 import { Button, Card, ErrorState, ErrorText, PageHeader, Skeleton, SkeletonScreen, Stepper } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
 import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
@@ -146,8 +147,9 @@ export default function SettingsPage() {
         )}
       </Card>
       <p className="mt-2 px-4 text-xs text-zinc-500">
-        끈 항목은 이 기기로 푸시가 오지 않습니다. 예약 변경 소식은 끄더라도 앱 안 알림함에는 남습니다.
+        끈 항목은 이 기기로 푸시가 오지 않습니다. 예약 변경 소식과 아카데미 공지는 끄더라도 앱 안 알림함에는 남습니다.
       </p>
+      {me.role === "MEMBER" && <div className="mt-6 flex justify-end"><WithdrawButton hasAcademy /></div>}
     </>
   );
 }

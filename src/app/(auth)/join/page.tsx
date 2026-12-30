@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
+import { WithdrawButton } from "@/components/withdraw";
 import { Button, ErrorText, FloatingInput } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
 
@@ -40,6 +41,7 @@ export default function JoinPage() {
   }
 
   return (
+    <>
     <form onSubmit={submit} className="space-y-6">
       <div className="space-y-2 text-center">
         <h1 className="text-xl font-bold tracking-tight">아카데미 연결</h1>
@@ -57,5 +59,8 @@ export default function JoinPage() {
         코드를 모르면 아카데미에 문의하세요. · <button type="button" onClick={logout} className="inline-flex min-h-12 items-center underline-offset-2 hover:underline">로그아웃</button>
       </p>
     </form>
+    {/* 탈퇴 창에도 form이 있어 연결 form 밖에 둔다 (form 안에 form을 둘 수 없다) */}
+    <div className="mt-2 flex justify-center"><WithdrawButton hasAcademy={false} /></div>
+    </>
   );
 }

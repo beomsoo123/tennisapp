@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AvailabilityModal } from "@/components/calendar/availability";
 import { CreateLessonModal } from "@/components/calendar/modals";
 import { useSession } from "@/components/session";
+import { WithdrawButton } from "@/components/withdraw";
 import { Badge, Button, Card, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { PRODUCT_STATUS_LABEL, PRODUCT_TYPE_LABEL } from "@/lib/client";
 
@@ -77,6 +78,8 @@ export default function MyProductsPage() {
           ))}
         </ul>
       )}
+
+      <div className="mt-6 flex justify-end"><WithdrawButton hasAcademy /></div>
 
       {finding && (
         <AvailabilityModal lengths={[finding.lessonMinutes]} defaultMinutes={finding.lessonMinutes}
